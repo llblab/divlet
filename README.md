@@ -107,6 +107,14 @@ The `.divlet` JSON file is the source; edit it through the board, an agent or yo
 - **The project file is the source:** hand edits to generated HTML are preserved but not imported back.
 - **One live board per project:** other clients attach to it rather than writing alongside it.
 
+## Skill Execution Contract (SXC)
+
+The [divlet skill](skills/divlet/SKILL.md) teaches the editing workflow. The standalone CLI opens the board without the skill or a Pi session. See the proposed [Skill Execution Contract](https://github.com/llblab/peen/blob/main/docs/sxc.md) for the pattern.
+
+![SXC cheatsheet: SKILL.md and a standalone CLI, the operating lifecycle, and a self-sufficiency test](docs/sxc-cheatsheet-en.png)
+
+[Русская шпаргалка (PNG)](docs/sxc-cheatsheet-ru.png)
+
 ## Development
 
 ```bash
