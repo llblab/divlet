@@ -2,11 +2,12 @@
 
 Implemented product outcomes live here. Contributor constraints are in [AGENTS.md](AGENTS.md), current contracts in [docs/](docs/README.md), and remaining work in [BACKLOG.md](BACKLOG.md).
 
-## Unreleased
+## 4.0.0 — Declarative plugins and editable PEN import with Peen
 
 - **One declarative Plugin API.** Trusted Node hosts can register importers, exporters, style engines and inspector modules together. The host checks API compatibility and rejects conflicts before installing any contribution. Existing entry points and registration methods remain available.
 - **Open PEN designs through Peen.** The importer consumes Peen's public document, occurrence, layout and presentation APIs for flat and page-based sources. Supported artwork becomes editable native artboards with compatible components, live variables and ordinary CSS. Warnings and refusals report what could not be retained, including the source node and property where available. Neither the source nor an existing sibling project is overwritten.
 - **Tailwind uses the same plugin declaration.** Its compiler and class tooling stay independent of PEN; its inspector module follows the engine provider, including when a host replaces it with another of the same ID. The native inspector still edits ordinary CSS without a plugin.
+- **Document the agent workflow pattern.** The README now includes the Skill Execution Contract cheatsheet in English with a link to the Russian edition.
 
 ## 0.3.5 — A default that says what it is, and Expand in a frame's menu
 
