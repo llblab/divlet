@@ -109,6 +109,13 @@ Complete the remaining migration under `strict` + `erasableSyntaxOnly`, preservi
 
 - [ ] **MCP REGISTRY — Finish scoping the board registry to its user.** Reads now ignore (and never delete) a registry file owned by another uid, so a shared home or a shared `PI_DIVLET_STATE_DIR` can no longer hand this process another account's board URL and token. Still open: the registry *directory* itself is not checked (another account that owns it could still replace entries it also owns, which the reader now rejects, but could make writes fail), and a per-uid socket would remove the shared-directory question entirely. Deliberately deferred: single-user local machines remain the supported case.
 
+## P1 — plugin integration
+
+- [ ] **PEN-INTERPRETER — Remove generic PEN interpretation from the importer.** Follow the [ownership audit and probes](docs/pen-import-boundary.md). Replace instance, variable, layout and presentation interpretation with public Peen semantics; remove the corresponding projection/validation branches and test the result against independent Peen output and native editing. Do not retain local interpretation as a compatibility fallback. Use existing Peen APIs first; the unsupported profile requires public upstream evidence or explicit approval to refuse previously imported cases.
+- [ ] **PLUGIN COMPATIBILITY — Finish the declarative API acceptance.** Preserve legacy Tailwind client descriptors and make a replacement engine with the same ID use its own client, not the bundled inspector. Carry bounded source-location context through refused imports. Repeat native/full installed and browser acceptance after fixing both.
+
 ## Gated
+
+- [ ] **PLUGIN MINOR RELEASE — Require one PEN interpreter before preparing 0.4.0.** Complete the [Peen-only cutover](docs/pen-import-boundary.md), then align and validate the minor candidate. The maintainer owns release refs; verify the matching GitHub Release, all five npm packages and clean registry installation before claiming publication. See [npm publication](docs/publishing.md).
 
 - [ ] **LOCAL-PI — Refresh a legacy checkout installation only with operator approval.** Use the built top-level `pi/` package, never the root or removed `packages/pi`/`adapters/pi` paths. Coordinate local dependency refresh and reload with the session owner; do not restart active owners or discard their History as an installation shortcut.

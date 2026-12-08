@@ -7,6 +7,7 @@ import postcss from 'postcss';
 import { validateDocument, DivletError, PROJECTION_LIMITS } from '../../../core/plugin-model.ts';
 import { validateWebProperties } from './validate.js';
 import { readProject, materializeProject } from './source.js';
+import { penVariableValues } from './peen.js';
 import { nativeGradientImage } from './pen-paint.js';
 import { nativePathViewBox } from './pen-path.js';
 import { nativePolygonPath } from './pen-polygon.js';
@@ -61,11 +62,12 @@ function sourceFrameView(project, rootId, { reference, includeProjectCss = true 
   };
   const digest = value => createHash('sha256').update(value).digest('hex').slice(0, 20);
   const idOf = node => `p-${digest(node.key)}`;
+  const valueOf = penVariableValues(project.source.variables);
   const scalar = (value, type) => {
     if (typeof value === 'string' && value.startsWith('$')) {
       const variable = Object.hasOwn(project.source.variables || {}, value.slice(1)) ? project.source.variables[value.slice(1)] : null;
       if (!variable || variable.type !== type || typeof variable.value === 'string' && variable.value.startsWith('$')) error('Unsupported variable interpretation in PEN rendering.', undefined, 'UNSUPPORTED_PEN_RENDER');
-      value = variable.value;
+      value = valueOf(value.slice(1));
     }
     const primitive = type === 'color' ? 'string' : type;
     if (typeof value !== primitive && !(type === 'string' && typeof value === 'number')) error(`Unsupported PEN ${type} property value.`, undefined, 'UNSUPPORTED_PEN_RENDER');

@@ -6,7 +6,7 @@
  */
 import postcss from 'postcss';
 import { readProject } from './source.js';
-import { readCanvas } from './peen.js';
+import { penVariableValues, readCanvas } from './peen.js';
 import { sourceFrame } from './projection.js';
 import { validateSettings, writeProject, expandFrame, validateDocument, decodeCss } from '../../../core/plugin-model.ts';
 
@@ -218,6 +218,7 @@ function reusableIds(children, out = new Set()) {
  */
 function variableReferences(variables, tokens) {
   const named = new Map();
+  const valueOf = penVariableValues(variables);
   return (name, type, unit) => {
     const variable = Object.hasOwn(variables || {}, name) ? variables[name] : null;
     if (!variable) return null;
@@ -225,7 +226,7 @@ function variableReferences(variables, tokens) {
       const token = `--color-${slug(name) || 'color'}`;
       return Object.hasOwn(tokens, token) ? `var(${token})` : null;
     }
-    const value = variable.value;
+    const value = valueOf(name);
     if (typeof value === 'number' ? !Number.isFinite(value) : typeof value !== 'string' || value.startsWith('$')) return null;
     if (unit === 'px' && typeof value !== 'number') return null;
     const key = `${name}\0${unit}`;

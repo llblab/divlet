@@ -1,6 +1,12 @@
 // Peen owns the normalized PEN document; this adapter chooses which canvas layers become Divlet artboards.
-import { parseDocument, PenError } from '@divlet/peen/core';
+import { createDocument, parseDocument, PenError, variableValue } from '@divlet/peen/core';
 import { DivletError, SOURCE_LIMITS } from '../../../core/plugin-model.ts';
+
+/** Scope-free variable lookup for the importer's current unthemed profile. Do not resolve opaque extension fields. */
+export function penVariableValues(variables) {
+  const context = { ...createDocument(), variables };
+  return name => variableValue(context, name);
+}
 
 export function readCanvas(input) {
   if (typeof input?.version !== 'string' || !input.version) throw new DivletError('INVALID_PROJECT', 'A PEN source needs an explicit format version.');

@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { PROJECT_SCHEMA, DivletError, SOURCE_LIMITS, LIMITS, PROJECTION_LIMITS, validateTokens, validateCss, validateMetadata, merge } from '../../../core/plugin-model.ts';
 import { validateProjectSource, isSourceReplacement, validateDivletPresentation, validateWebProperties } from './validate.js';
+import { penVariableValues } from './peen.js';
 
 /*
  * Source ownership stays in one JSON file, <name>.divlet or an existing .pen.
@@ -63,6 +64,7 @@ export function writeProject(settings, frames) {
 
 function settingsFromSource(source) {
   const extension = source.divlet;
+  const valueOf = penVariableValues(source.variables);
   const theme = extension?.theme ?? {};
   if (!isObject(theme)) fail('INVALID_DIVLET_THEME', 'divlet.theme must map CSS custom properties to PEN variable references.');
   let themeBytes = 0;
@@ -78,9 +80,10 @@ function settingsFromSource(source) {
     if (!variable) fail('INVALID_DIVLET_THEME', `${name} refers to missing PEN variable ${variableName}`);
     if (!['color', 'number', 'string'].includes(variable.type) || typeof variable.value === 'string' && variable.value.startsWith('$')) fail('UNSUPPORTED_DIVLET_THEME', `${name} requires a supported literal PEN variable.`);
     if (unit && variable.type !== 'number') fail('INVALID_DIVLET_THEME', `${name}: units apply only to numeric variables.`);
-    themeBytes += Buffer.byteLength(name) + Buffer.byteLength(String(variable.value)) + unit.length + 2;
+    const value = valueOf(variableName);
+    themeBytes += Buffer.byteLength(name) + Buffer.byteLength(String(value)) + unit.length + 2;
     if (themeBytes > LIMITS.bytes) fail('TOO_LARGE', 'Divlet theme aliases exceed 2 MiB of generated CSS.');
-    return [name, `${variable.value}${unit}`];
+    return [name, `${value}${unit}`];
   }));
   return validateSettings({ name: extension?.name, css: extension?.css, metadata: extension?.metadata, outputDir: extension?.outputDir, tokens });
 }
@@ -100,14 +103,14 @@ function readSourceProject(input) {
     if (!['color', 'number', 'string'].includes(variable.type)) warn('UNKNOWN_VARIABLE_TYPE', `Variable ${name} has an unsupported type; its value is preserved.`);
     else if (typeof variable.value === 'string' && variable.value.startsWith('$')) warn('UNVERIFIED_VARIABLE_ALIAS', `Variable ${name} starts with $; token aliases are not established by the profile.`);
   }
+  const valueOf = penVariableValues(source.variables);
   const token = (value, expected, id) => {
     if (typeof value !== 'string' || !value.startsWith('$')) return value;
     const name = value.slice(1);
     const variable = Object.hasOwn(source.variables || {}, name) ? source.variables[name] : null;
     if (!variable) fail('INVALID_VARIABLE', `${id} refers to missing variable ${name}`);
-    if (!['number', 'color', 'string'].includes(variable.type)) return variable.value;
-    if (variable.type !== expected) fail('INVALID_VARIABLE', `${id} expects a ${expected} variable, not ${variable.type}: ${name}`);
-    return variable.value;
+    if (['number', 'color', 'string'].includes(variable.type) && variable.type !== expected) fail('INVALID_VARIABLE', `${id} expects a ${expected} variable, not ${variable.type}: ${name}`);
+    return valueOf(name);
   };
   const values = (value, expected, id) => {
     if (Array.isArray(value)) value.forEach(part => values(part, expected, id));

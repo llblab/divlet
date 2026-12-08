@@ -10,7 +10,7 @@ A layout board for coding agents. Your pages are real HTML in live artboards; yo
 
 - **Real pages, not pictures of pages.** Each artboard is an iframe with real HTML and CSS. Resize it to check responsive behavior.
 - **Plain CSS first, Tailwind where it fits.** The inspector edits CSS properties — layout, spacing, border, color, type and effects — with no plugin. The optional Tailwind plugin reads classes back into the same controls and can move inline CSS to utilities.
-- **Open Pencil designs with Peen.** Open a `.pen` file to create an editable Divlet project beside it without changing the source. See [import limits and plugin authoring](docs/plugins.md).
+- **Open Pencil designs.** Open a supported `.pen` file to create an editable Divlet project beside it without changing the source. See [import limits and plugin authoring](docs/plugins.md).
 - **Point, then ask.** Select an element and ask your agent to change it. Pi and MCP share the same validated tools.
 - **Build once, reuse.** Components, instance overrides, shared tokens and project CSS keep related pages connected.
 - **Local and yours.** Projects are files in your workspace with autosave, history and undo. The board binds to loopback.
