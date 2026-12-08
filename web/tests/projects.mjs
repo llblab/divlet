@@ -218,6 +218,18 @@ try {
   assert.ok(converted.metadata.importWarnings.some(item => item.code === 'UNVERIFIED_PEN_VERSION'));
   checks.push('Open project lists a .pen file, converts it into a sibling Divlet project and opens that, leaving the .pen unchanged');
 
+  const refused = path.join(path.dirname(pen), 'themed.pen');
+  await writeFile(refused, JSON.stringify({ version: '2.26', children: [{ id: 'hero-page', type: 'page', theme: { size: 'large' }, children: [] }] }));
+  const refusedBoard = await host.open(refused);
+  await page.goto(refusedBoard.url);
+  await page.waitForFunction(() => document.getElementById('status')?.dataset.connection === 'connected' || document.getElementById('status')?.dataset.project === 'themed');
+  await page.keyboard.press('h');
+  const refusal = page.locator('.diag', { hasText: 'A themed PEN page cannot be flattened' });
+  await refusal.waitFor();
+  assert.match(await refusal.locator('.sub').textContent(), /source node hero-page · property theme/);
+  await assert.rejects(readFile(path.join(path.dirname(pen), 'themed.divlet')), { code: 'ENOENT' });
+  checks.push('a refused PEN import shows the source node and property without publishing a sibling');
+
   assert.deepEqual(errors, []);
   console.log(JSON.stringify({ status: 'passed', count: checks.length, checks }, null, 2));
 } catch (error) {

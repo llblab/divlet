@@ -46,6 +46,7 @@ try {
   const target = path.join(work, 'try');
   await mkdir(path.join(target, 'proj'), { recursive: true });
   await mkdir(path.join(target, 'landing-example'));
+  await mkdir(path.join(target, 'pen-example'));
   await writeFile(path.join(target, 'package.json'), '{"name":"try","private":true,"type":"module"}');
   execFileSync('npm', ['install', '--no-audit', '--no-fund', '--prefer-offline', '--registry=https://registry.npmjs.org/', ...(registry ? [installation(packed)] : [installation(webPacked), installation(packed)])], { cwd: target, stdio: 'pipe' });
 
@@ -140,10 +141,10 @@ try {
     const foreign = JSON.stringify({ version: '2.26', children: [{ id: 'page', type: 'page', children: [
       { id: 'sample', type: 'frame', width: 120, height: 80, children: [{ id: 'title', type: 'text', content: 'Installed Peen' }] },
     ] }] });
-    await writeFile('proj/sample.pen', foreign);
-    const imported = await resolveOpenFile(path.resolve('proj/sample.pen'));
+    await writeFile('pen-example/sample.pen', foreign);
+    const imported = await resolveOpenFile(path.resolve('pen-example/sample.pen'));
     assert.equal(imported.created, true, JSON.stringify(imported.diagnostic));
-    assert.equal(await readFile('proj/sample.pen', 'utf8'), foreign);
+    assert.equal(await readFile('pen-example/sample.pen', 'utf8'), foreign);
     const fromPen = await openRuntime({ file: imported.file, watch: false });
     try {
       const [artboard] = fromPen.info().documents;

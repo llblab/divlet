@@ -103,7 +103,9 @@ function diagnosticRow(item) {
   line.append(icon('alertDot'));
   const text = el('div', 'text');
   const where = [(item.path || item.documentId || '').split(/[\\/]/).slice(-2).join('/'), item.line ? `line ${item.line}:${item.column}` : ''].filter(Boolean).join(' · ');
-  text.append(el('div', 'msg', item.message || 'Issue'), el('div', 'sub', [item.code, where].filter(Boolean).join(' · ')));
+  const { nodeId, property } = item.importContext || {};
+  const location = [nodeId ? `source node ${nodeId}` : '', property ? `property ${property}` : ''].filter(Boolean).join(' · ');
+  text.append(el('div', 'msg', item.message || 'Issue'), el('div', 'sub', [item.code, where, location].filter(Boolean).join(' · ')));
   line.append(text);
   if (item.code === 'MISSING_ASSET') text.append(el('div', 'sub', item.path ? 'Copy the file to the path shown on hover, or fix the path in the element.' : 'Fix the path in the element.'));
   // The hover names every expected path: the row itself shows only the last two segments.

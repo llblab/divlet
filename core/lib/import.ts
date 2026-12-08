@@ -20,7 +20,11 @@ import type { Metadata } from './model.ts';
 
 /** What a project records about the file it was converted from. */
 export interface ImportProvenance { source: string; format: string; sha256: string; bytes: number }
-export interface ImportDiagnostic { code: string; message: string }
+export interface ImportDiagnostic {
+  code: string;
+  message: string;
+  importContext?: { nodeId?: string; property?: string; causeCode?: string };
+}
 /** The result of making a source openable: the Divlet project and the counts of what was written (zero when it already existed). */
 export interface ImportResult { file: string; created: boolean; frames: number; utilities: number; arbitrary: number; diagnostic?: ImportDiagnostic }
 /** Whether the file a project came from still matches the bytes that were imported. */
@@ -142,10 +146,20 @@ export async function resolveOpenFile(file: string): Promise<ImportResult> {
   // "Nothing to convert": the file opens as itself, and no project was created.
   const asIs: ImportResult = { file, created: false, frames: 0, utilities: 0, arbitrary: 0 };
   if (!importer) return asIs;
-  const rejected = (error: unknown): ImportResult => ({ ...asIs, diagnostic: {
-    code: error instanceof Error && 'code' in error && typeof error.code === 'string' ? error.code : 'IMPORT_FAILED',
-    message: error instanceof Error && error.message ? error.message.slice(0, 2048) : 'The source could not be imported.',
-  } });
+  const rejected = (error: unknown): ImportResult => {
+    const diagnostic: ImportDiagnostic = {
+      code: error instanceof Error && 'code' in error && typeof error.code === 'string' ? error.code.slice(0, 96) : 'IMPORT_FAILED',
+      message: error instanceof Error && error.message ? error.message.slice(0, 2048) : 'The source could not be imported.',
+    };
+    if (error instanceof Error && 'details' in error && error.details && typeof error.details === 'object') {
+      const details = error.details as Record<string, unknown>;
+      for (const key of ['nodeId', 'property', 'causeCode'] as const) {
+        const value = details[key];
+        if (typeof value === 'string' && value) (diagnostic.importContext ??= {})[key] = value.slice(0, 256);
+      }
+    }
+    return { ...asIs, diagnostic };
+  };
   let source = file;
   if (path.extname(file).toLowerCase() === '.divlet') {
     try { source = await importer.detach?.(file) ?? file; } catch (error) { return rejected(error); }

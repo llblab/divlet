@@ -63,8 +63,8 @@ test('opening a refused conversion retains the source and shows the importer dia
   assert.equal(opened.imported, undefined);
   assert.equal(runtime.info().project.file, file);
   assert.equal(runtime.info().project.capabilities.frames, false);
-  assert.deepEqual(runtime.info().diagnostics.map(({ code, message }) => [code, message]), [
-    ['UNSUPPORTED_PEN_RENDER', 'A themed PEN page cannot be flattened without changing its children.'],
+  assert.deepEqual(runtime.info().diagnostics.map(({ code, message, importContext }) => [code, message, importContext]), [
+    ['UNSUPPORTED_PEN_RENDER', 'A themed PEN page cannot be flattened without changing its children.', { nodeId: 'page', property: 'theme' }],
   ]);
   assert.equal(await readFile(file, 'utf8'), bytes);
   await assert.rejects(readFile(path.join(dir, 'themed.divlet')), { code: 'ENOENT' });

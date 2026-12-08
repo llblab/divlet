@@ -260,6 +260,23 @@ for (const mode of ['import', 'require']) {
   `));
 }
 
+test('a same-ID legacy replacement serves its own inspector instead of the bundled one', () => coldStandalone(`
+  const api = await import('@divlet/core/engine');
+  const bundled = api.styleEngine();
+  const path = await import('node:path');
+  assert.equal(bundled.client.entry, 'panel.js', 'legacy descriptor remains available');
+  const replacement = { id: bundled.id, client: { entry: 'replacement.js', root: process.cwd() + path.sep } };
+  api.setStyleEngines([replacement]);
+  assert.deepEqual(api.clientPlugins(), [{ id: 'tailwind', module: 'plugins/tailwind/replacement.js' }]);
+  assert.equal(api.clientPluginFile('tailwind', 'replacement.js'), replacement.client.root + 'replacement.js');
+  api.setStyleEngines([{ id: bundled.id }]);
+  assert.deepEqual(api.clientPlugins(), []);
+  assert.equal(api.clientPluginFile('tailwind', 'panel.js'), null);
+  api.setStyleEngines([bundled]);
+  assert.deepEqual(api.clientPlugins(), [{ id: 'tailwind', module: 'plugins/tailwind/panel.js' }]);
+  assert.equal(api.clientPluginFile('tailwind', 'panel.js'), bundled.client.root + 'panel.js');
+`));
+
 test('cold public plugins keep the bundled importer without the library root', () => coldStandalone(`
   const api = await import('@divlet/core/plugins');
   const pen = api.importerList().find(importer => importer.id === 'pen');

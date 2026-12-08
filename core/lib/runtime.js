@@ -293,6 +293,7 @@ export class DivletRuntime extends EventEmitter {
     const next = { path: key, code: error.code || 'INVALID_FILE', message: error.message, documentId, at: new Date().toISOString() };
     if (Number.isInteger(error.details?.line)) Object.assign(next, { line: error.details.line, column: error.details.column });
     if (error.details?.resourceAccess) next.resourceAccess = structuredClone(error.details.resourceAccess);
+    if (error.importContext) next.importContext = structuredClone(error.importContext);
     if (previous && isDeepStrictEqual({ ...previous, at: null }, { ...next, at: null })) return;
     this.diagnostics.set(key, next);
     this.publish();

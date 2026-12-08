@@ -72,11 +72,17 @@ function admit(plugin: DivletPlugin, defaults: boolean): void {
         if (item.client !== undefined) {
           if (!clientDirectory(item.client)) return invalid('client needs a plain JavaScript file name and an absolute directory ending in a separator.');
           if (used.editorModules.has(item.id)) return fail('PLUGIN_CONFLICT', `editor module ID ${item.id} is already registered.`, details);
-          used.editorModules.add(item.id);
         }
         if (!item.client && !styleCallbacks.some(key => typeof item[key] === 'function')) return invalid('style engines must provide a capability.');
-      } else if (!clientDirectory(item) || item.styleEngine !== undefined && (typeof item.styleEngine !== 'string' || !used.styleEngines.has(item.styleEngine))) {
-        return invalid('editor modules need a plain JavaScript file name, an absolute directory ending in a separator and, if paired, an installed or co-declared engine ID.');
+      } else {
+        if (!clientDirectory(item) || item.styleEngine !== undefined && (typeof item.styleEngine !== 'string' || !used.styleEngines.has(item.styleEngine))) {
+          return invalid('editor modules need a plain JavaScript file name, an absolute directory ending in a separator and, if paired, an installed or co-declared engine ID.');
+        }
+        // A co-declared module may also be exposed through its own engine's legacy client field.
+        const alias = styleEngines?.find(engine => engine.id === item.id)?.client;
+        if (alias && (item.styleEngine !== item.id || alias.entry !== item.entry || alias.root !== item.root)) {
+          return fail('PLUGIN_CONFLICT', `editor module ID ${item.id} is already claimed by a legacy client.`, details);
+        }
       }
     }
   }

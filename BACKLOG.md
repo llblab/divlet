@@ -112,7 +112,6 @@ Complete the remaining migration under `strict` + `erasableSyntaxOnly`, preservi
 ## P1 — plugin integration
 
 - [ ] **PEN-INTERPRETER — Remove generic PEN interpretation from the importer.** Follow the [ownership audit and probes](docs/pen-import-boundary.md). Replace instance, variable, layout and presentation interpretation with public Peen semantics; remove the corresponding projection/validation branches and test the result against independent Peen output and native editing. Do not retain local interpretation as a compatibility fallback. Use existing Peen APIs first; the unsupported profile requires public upstream evidence or explicit approval to refuse previously imported cases.
-- [ ] **PLUGIN COMPATIBILITY — Finish the declarative API acceptance.** Preserve legacy Tailwind client descriptors and make a replacement engine with the same ID use its own client, not the bundled inspector. Carry bounded source-location context through refused imports. Repeat native/full installed and browser acceptance after fixing both.
 
 ## Gated
 
