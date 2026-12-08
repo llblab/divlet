@@ -93,7 +93,27 @@ function newer(version, previous) {
   return false;
 }
 
-export async function publishCandidate(candidate, { inspect, publish, save, wait = pause, waitMs = 600000 }) {
+export async function registryArchiveVisible(pkg, size, request = fetch) {
+  // The document index can refer to a tarball before npm serves its bytes. Read the canonical URL,
+  // not a URL supplied by metadata, and hash at most the frozen archive size.
+  const basename = pkg.name.split('/')[1];
+  const url = `${registry}/${pkg.name}/-/${basename}-${pkg.version}.tgz`;
+  const response = await request(url, { cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(20000) });
+  if (response.status === 404) return false;
+  assert.ok(response.ok && response.body, `${pkg.name}: tarball read failed (${response.status})`);
+  const hash = createHash('sha512');
+  let received = 0;
+  for await (const chunk of response.body) {
+    received += chunk.byteLength;
+    assert.ok(received <= size, `${pkg.name}: registry archive is larger than the frozen archive`);
+    hash.update(chunk);
+  }
+  assert.equal(received, size, `${pkg.name}: registry archive size differs from the frozen archive`);
+  assert.equal(`sha512-${hash.digest('base64')}`, pkg.integrity, `${pkg.name}: downloaded registry archive differs from the frozen archive`);
+  return true;
+}
+
+export async function publishCandidate(candidate, { inspect, verifyArchive, publish, save, wait = pause, waitMs = 600000 }) {
   const progress = { tag: candidate.tag, commit: candidate.commit, packages: {} };
   const absent = async pkg => {
     const { exact, latest } = await inspect(pkg);
@@ -117,10 +137,12 @@ export async function publishCandidate(candidate, { inspect, publish, save, wait
         assert.equal(exact.name, pkg.name);
         assert.equal(exact.version, pkg.version);
         assert.equal(exact.dist?.integrity, pkg.integrity, `${pkg.name}: registry bytes differ from the frozen archive`);
-        await checkpoint(pkg, 'registry_verified');
-        break;
+        if (await verifyArchive(pkg)) {
+          await checkpoint(pkg, 'registry_verified');
+          break;
+        }
       }
-      assert.ok(Date.now() < deadline, `${pkg.name}: accepted upload not visible; retain checkpoint and stop, never upload again`);
+      assert.ok(Date.now() < deadline, `${pkg.name}: accepted upload metadata or tarball not visible; retain checkpoint and stop, never upload again`);
       await wait(Math.min(15000, deadline - Date.now()));
     }
   }
@@ -179,7 +201,12 @@ async function main() {
   const commit = tagCommit(tag);
   const candidate = JSON.parse(await readFile(path.join(directory, 'manifest.json'), 'utf8'));
   validateCandidate(candidate, tag, commit);
-  for (const pkg of candidate.packages) assert.equal(await digest(path.join(directory, pkg.filename)), pkg.integrity, 'Frozen archive was modified.');
+  const sizes = new Map();
+  for (const pkg of candidate.packages) {
+    const file = path.join(directory, pkg.filename);
+    assert.equal(await digest(file), pkg.integrity, 'Frozen archive was modified.');
+    sizes.set(pkg.name, (await lstat(file)).size);
+  }
   await refusePriorPublication(tag, process.env.GITHUB_RUN_ID, route => json(`https://api.github.com/repos/llblab/divlet/${route}`, { Authorization: `Bearer ${process.env.GH_TOKEN}`, Accept: 'application/vnd.github+json' }));
   const { GH_TOKEN, GITHUB_TOKEN, ...npmEnv } = process.env;
   await publishCandidate(candidate, {
@@ -187,6 +214,7 @@ async function main() {
       const base = `${registry}/${encodeURIComponent(pkg.name)}`;
       return { exact: await json(`${base}/${pkg.version}`, {}, true), latest: await json(`${base}/latest`, {}, true) };
     },
+    verifyArchive: pkg => registryArchiveVisible(pkg, sizes.get(pkg.name)),
     publish: pkg => execFileSync('npm', publicationArguments(path.join(directory, pkg.filename)), { cwd: directory, env: npmEnv, stdio: 'inherit', timeout: 180000 }),
     save: async progress => {
       const file = path.join(directory, 'publication-progress.json');

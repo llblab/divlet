@@ -8,7 +8,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
-import { packages, releaseVersion, validatePackages, validateLockfile, validateCandidate, publicationContext, refusePriorPublication, publishCandidate, publicationArguments } from '../../scripts/npm-release.mjs';
+import { packages, releaseVersion, validatePackages, validateLockfile, validateCandidate, publicationContext, refusePriorPublication, publishCandidate, publicationArguments, registryArchiveVisible } from '../../scripts/npm-release.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const integrity = `sha512-${Buffer.alloc(64).toString('base64')}`;
@@ -60,16 +60,25 @@ test('prior-publication guard paginates runs and all job attempts; skipped valid
 });
 
 test('all-package preflight precedes uploads; checkpoints enclose serial web/core/adapter publication', async () => {
-  const p = candidate(), uploaded = [], saves = [], visible = new Map();
+  const p = candidate(), uploaded = [], saves = [], visible = new Map(), archiveReads = new Map();
   const result = await publishCandidate(p, {
     inspect: async pkg => ({ exact: visible.get(pkg.name) ?? null, latest: { version: '0.0.1' } }),
+    verifyArchive: async pkg => {
+      assert.equal(saves.at(-1).packages[pkg.name].state, 'npm_accepted');
+      const count = (archiveReads.get(pkg.name) ?? 0) + 1;
+      archiveReads.set(pkg.name, count);
+      return count === 2; // The index is already visible, but the first tarball read is a 404.
+    },
+    wait: async () => {},
     save: async state => saves.push(structuredClone(state)),
     publish: async pkg => {
       assert.equal(saves.at(-1).packages[pkg.name].state, 'attempt_started');
+      if (uploaded.length) assert.equal(saves.at(-1).packages[uploaded.at(-1)].state, 'registry_verified');
       uploaded.push(pkg.name); visible.set(pkg.name, { ...pkg, dist: { integrity: pkg.integrity } });
     },
   });
   assert.deepEqual(uploaded, packages.map(pkg => pkg.name));
+  assert.deepEqual([...archiveReads.values()], Array(5).fill(2));
   assert.equal(saves.length, 15);
   assert.deepEqual(Object.values(result.packages).map(pkg => pkg.state), Array(5).fill('registry_verified'));
   for (const existing of [true, false]) await assert.rejects(publishCandidate(p, {
@@ -79,13 +88,14 @@ test('all-package preflight precedes uploads; checkpoints enclose serial web/cor
 });
 
 test('uncertain command failure, accepted+404 and mismatching registry bytes stop without another upload', async () => {
-  for (const mode of ['command-failure', 'not-visible', 'different-bytes', 'read-failure']) {
+  for (const mode of ['command-failure', 'not-visible', 'tarball-missing', 'different-bytes', 'read-failure']) {
     let uploaded = 0, last;
     await assert.rejects(publishCandidate(candidate(), {
       inspect: async pkg => {
         if (uploaded && mode === 'read-failure') throw new Error('registry unavailable');
-        return { exact: uploaded && mode === 'different-bytes' ? { name: pkg.name, version: pkg.version, dist: { integrity: 'wrong' } } : null, latest: null };
+        return { exact: uploaded && ['different-bytes', 'tarball-missing'].includes(mode) ? { ...pkg, dist: { integrity: mode === 'different-bytes' ? 'wrong' : pkg.integrity } } : null, latest: null };
       },
+      verifyArchive: async () => { assert.equal(mode, 'tarball-missing'); return false; },
       publish: async () => { uploaded++; if (mode === 'command-failure') throw new Error('unknown command outcome'); },
       save: async state => { last = structuredClone(state); }, waitMs: 0,
     }));
@@ -93,6 +103,22 @@ test('uncertain command failure, accepted+404 and mismatching registry bytes sto
     assert.equal(last.packages['@divlet/web'].state, mode === 'command-failure' ? 'attempt_started' : 'npm_accepted');
     assert.deepEqual(Object.keys(last.packages), ['@divlet/web']);
   }
+});
+
+test('the public tarball check reads and hashes only the canonical bounded archive', async () => {
+  const payload = Buffer.from('published tarball');
+  const pkg = { ...candidate().packages[0], integrity: `sha512-${createHash('sha512').update(payload).digest('base64')}` };
+  const read = (body, status = 200) => async (url, options) => {
+    assert.equal(url, 'https://registry.npmjs.org/@divlet/web/-/web-0.0.2.tgz');
+    assert.equal(options.redirect, 'error');
+    return new Response(body, { status });
+  };
+  assert.equal(await registryArchiveVisible(pkg, payload.length, read(null, 404)), false);
+  assert.equal(await registryArchiveVisible(pkg, payload.length, read(payload)), true);
+  await assert.rejects(registryArchiveVisible(pkg, payload.length, read(null, 503)), /read failed/);
+  await assert.rejects(registryArchiveVisible(pkg, payload.length, read(payload.subarray(1))), /size differs/);
+  await assert.rejects(registryArchiveVisible(pkg, payload.length, read(Buffer.concat([payload, payload]))), /larger than/);
+  await assert.rejects(registryArchiveVisible(pkg, payload.length, read(Buffer.alloc(payload.length))), /downloaded registry archive differs/);
 });
 
 test('prepare freezes real tarballs without lifecycle scripts and rejects a tag that is not HEAD', async t => {
