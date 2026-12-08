@@ -1,12 +1,13 @@
 /*
  * Structural operations on one frame: remove, duplicate, move, insert, set text, wrap, unwrap, detach an instance and rename.
- * Each one returns a *patch* (node changes plus a few pointers) rather than a new document: the runtime validates the result
- * through `applyDocumentPatch`, so a structural edit and a hand-written patch take the same path and the same undo step.
+ * Each one returns node changes plus a few pointers. Writers apply them to a validated frame and accept the candidate
+ * through the same persistence and History path as a hand-written patch. Newly created nodes and copied overrides are
+ * snapshots, not merge edits; in particular, null members inside them are data.
  *
  * Operations are the product's vocabulary — the Pi tools and the MCP tools name the same ones — so `Operation` is exported and
  * every adapter speaks it instead of inventing its own shape.
  */
-import { applyDocumentPatch, DivletError, VOID_TAGS } from './model.ts';
+import { DivletError, json, merge, validateDocument, VOID_TAGS } from './model.ts';
 import type { Attrs, DocumentModel, Metadata, Node, NodeId, Style } from './model.ts';
 import { diffDocuments } from './diff.ts';
 import { htmlToSpecs } from './codec.ts';
@@ -26,6 +27,32 @@ export interface OpsPatch {
   removed?: NodeId[];
   ids?: NodeId[];
   map?: Record<string, string>;
+}
+
+/** Apply only internally derived operation changes; normal tool patches still use the public merge semantics. */
+export function applyOperationPatch(doc: DocumentModel, patch: Pick<OpsPatch, 'nodes' | 'rootId'>): DocumentModel {
+  json(patch, 'operation patch');
+  const nodes: Record<NodeId, unknown> = { ...doc.nodes };
+  for (const [id, change] of Object.entries(patch.nodes)) {
+    if (change === null) { delete nodes[id]; continue; }
+    const before = Object.hasOwn(doc.nodes, id) ? doc.nodes[id] : undefined;
+    if (!before) { nodes[id] = change; continue; }
+    if (before.type === 'ref' && change.type === 'element') {
+      // Detach returns the expanded element, with two sparse removals for the former ref fields.
+      const { ref: _ref, descendants: _descendants, ...element } = change;
+      nodes[id] = element;
+      continue;
+    }
+    const node = merge(before, change);
+    if (before.type === 'ref' && change.descendants && typeof change.descendants === 'object') {
+      // Rename moves existing overrides to new addresses; a copied null still masks the definition.
+      for (const [address, override] of Object.entries(change.descendants)) {
+        if (override !== null && !Object.hasOwn(before.descendants, address)) node.descendants[address] = override;
+      }
+    }
+    nodes[id] = node;
+  }
+  return validateDocument({ ...doc, rootId: patch.rootId ?? doc.rootId, nodes });
 }
 /** The structural operations both adapters expose, as `divlet_edit` receives them. */
 export type Operation =
@@ -365,7 +392,7 @@ function duplicateMany(doc: DocumentModel, ids: NodeId[]): OpsPatch {
   for (const id of unique) {
     if (!Object.hasOwn(work.nodes, id)) continue;
     const { ids: copies, map, ...patch } = duplicateNode(work, id);
-    work = applyDocumentPatch(work, patch);
+    work = applyOperationPatch(work, patch);
     created.push(...(copies ?? []));
   }
   return { ...(diffDocuments(doc, work) as { nodes: Record<NodeId, NodeChange> }), ids: created };

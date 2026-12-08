@@ -14,7 +14,7 @@ import { registerBoard, unregisterBoard } from './boards.ts';
 import { buildSite } from './site.ts';
 import { documentHistoryPatch, diffValue, summarizeChange, touchedNodeIds } from './diff.ts';
 import { replayHistory, projectHistoryItems, assertProjectHistoryRoundTrip } from './history-replay.ts';
-import { operationPatch } from './ops.ts';
+import { applyOperationPatch, operationPatch } from './ops.ts';
 import { HistoryLine, planHistoryTraversal, validateHistoryNavigation, planHistoryNavigation } from './history.ts';
 import { SETTINGS_FIELDS, sameDocument, sameSettings, settingsHistoryPatch, assertPatchVersion, assertExpectedVersion, assertExpectedRender } from './acceptance.ts';
 import { expandPath, inspectPath, initProject, resolveProject, isProjectFile } from './projects.ts';
@@ -1035,12 +1035,13 @@ await this.importProject(project.settings, project.frames, hash);
     return this.enqueue(() => this._patch({ documentId, expectedVersion, expectedRender, patch, actor, group, label, undoable }));
   }
 
-  async _patch({ documentId, expectedVersion, expectedRender, patch, actor = 'agent', group, label, undoable = true, kind = 'patch' }) {
+  async _patch({ documentId, expectedVersion, expectedRender, patch, actor = 'agent', group, label, undoable = true, kind = 'patch', structural = false }) {
     const previous = this.getEntry(documentId);
     assertPatchVersion(expectedVersion, previous.document);
     assertExpectedRender(expectedRender, previous);
     this.assertWritable();
-    const candidate = applyDocumentPatch(previous.document, patch, { colourNames: colourNames(this.settings.tokens, previous.document.tokens) });
+    const candidate = structural ? applyOperationPatch(previous.document, patch)
+      : applyDocumentPatch(previous.document, patch, { colourNames: colourNames(this.settings.tokens, previous.document.tokens) });
     candidate.version = previous.document.version + 1;
     // A patch that changes nothing is not a change: no version bump, no history row, no undo step, no write. A drag release
     // that repeats the value its live commits already applied lands here.
@@ -1119,7 +1120,7 @@ await this.importProject(project.settings, project.frames, hash);
       const { patch, ids, removed } = operationPatch(entry.document, op, { frame: id => this.documents.get(id)?.document, usedBy: this.usedBy(documentId) });
       if (op.type === 'insert' && op.html !== undefined) {
         // Clipboard/HTML fragments cannot borrow the receiver's asset namespace via CSS, srcset or compiler output.
-        const candidate = applyDocumentPatch(entry.document, patch);
+        const candidate = applyOperationPatch(entry.document, patch);
         const classes = [...new Set(Object.values(candidate.nodes).filter(node => !entry.document.nodes[node.id] && node.type === 'element').flatMap(node => node.className.split(/\s+/)).filter(Boolean))];
         const css = await compileClasses({}, classes, PACKAGE_ROOT);
         const html = `<style>${css}</style>` + ids.map(nodeId => exportHtml(candidate, { nodeId })).join('\n');
@@ -1127,7 +1128,7 @@ await this.importProject(project.settings, project.frames, hash);
       }
       const subject = (op.ids ?? [op.id ?? ids?.[0]]).filter(Boolean);
       const verb = { remove: 'delete', duplicate: 'duplicate', move: 'move', insert: 'add', text: 'edit text of', wrap: 'wrap', unwrap: 'unwrap', detach: 'detach', rename: 'rename' }[op.type] ?? op.type;
-      const result = await this._patch({ documentId, expectedVersion, expectedRender, patch, actor, group, label: label ?? `${verb} ${subject.slice(0, 3).join(', ')}${subject.length > 3 ? ` +${subject.length - 3}` : ''}`.trim() });
+      const result = await this._patch({ documentId, expectedVersion, expectedRender, patch, actor, group, structural: true, label: label ?? `${verb} ${subject.slice(0, 3).join(', ')}${subject.length > 3 ? ` +${subject.length - 3}` : ''}`.trim() });
       return { ...result, ids: ids ?? [], removed: removed ?? [] };
     });
   }

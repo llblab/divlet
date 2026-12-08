@@ -45,6 +45,43 @@ async function both(writers, name, args) {
   return { ok: node.ok, node: node.value, browser: browser.value, code: node.code };
 }
 
+test('native structural edits on both writers retain stored null metadata and override deletions', async t => {
+  const source = JSON.parse(await fs.readFile(path.join(root, 'examples/handoff/workshops.divlet'), 'utf8'));
+  const frame = source.frames[0];
+  frame.nodes.heading.metadata = { binding: null, nested: { unanswered: null } };
+  frame.nodes['seat-action'].metadata.retired = null;
+  frame.nodes['seat-action'].descendants['hold-action'] = { metadata: { rationale: null } };
+  frame.nodes.main.children.push('local-component', 'local-ref');
+  frame.nodes['local-component'] = { id: 'local-component', type: 'element', tag: 'span', reusable: true, children: ['local-label'] };
+  frame.nodes['local-label'] = { id: 'local-label', type: 'text', content: 'Local note', metadata: { intent: 'Shared text note' } };
+  frame.nodes['local-ref'] = { id: 'local-ref', type: 'ref', ref: 'local-component', descendants: { 'local-label': { metadata: { intent: null } } } };
+  const writers = await pair(JSON.stringify(source));
+  t.after(() => writers.close());
+  const model = () => writers.node.getEntry('workshop').document;
+  const edit = async op => {
+    const result = await both(writers, 'divlet_edit', { frameId: 'workshop', expectedVersion: model().version, op });
+    assert.ok(result.ok, JSON.stringify(result)); sameState(writers, op.type); return result.node.ids;
+  };
+  const [copy] = await edit({ type: 'duplicate', id: 'seat-action' });
+  assert.deepEqual(model().nodes[copy].metadata, frame.nodes['seat-action'].metadata);
+  assert.deepEqual(model().nodes[copy].descendants, frame.nodes['seat-action'].descendants);
+  const [headingCopy, actionCopy] = await edit({ type: 'duplicate', ids: ['heading', 'seat-action'] });
+  assert.deepEqual(model().nodes[headingCopy].metadata, frame.nodes.heading.metadata);
+  assert.deepEqual(model().nodes[actionCopy].descendants, frame.nodes['seat-action'].descendants);
+  await edit({ type: 'rename', id: 'local-label', to: 'new-label' });
+  assert.deepEqual(model().nodes['local-ref'].descendants, { 'new-label': { metadata: { intent: null } } });
+  await edit({ type: 'rename', id: actionCopy, to: 'renamed-action' });
+  assert.deepEqual(model().nodes['renamed-action'].descendants, frame.nodes['seat-action'].descendants);
+  await edit({ type: 'detach', id: 'renamed-action' });
+  assert.equal(model().nodes['renamed-action'].metadata.retired, null);
+  assert.equal(Object.hasOwn(model().nodes['renamed-action'].metadata, 'rationale'), false, 'a local removal remains effective after detaching');
+  assert.ok((await both(writers, 'divlet_undo', { frameId: 'workshop' })).ok);
+  assert.deepEqual(model().nodes['renamed-action'].descendants, frame.nodes['seat-action'].descendants);
+  assert.ok((await both(writers, 'divlet_undo', { frameId: 'workshop', redo: true })).ok);
+  assert.equal(model().nodes['renamed-action'].metadata.retired, null);
+  sameState(writers, 'structural metadata Undo/Redo');
+});
+
 const pick = (value, keys) => Object.fromEntries(keys.filter(key => value && key in value).map(key => [key, value[key]]));
 const RESULT = ['documentId', 'version', 'revision', 'seq', 'summary', 'changedNodeIds', 'rerendered', 'saved', 'ids', 'removed', 'project'];
 

@@ -13,7 +13,7 @@ import { applyDocumentPatch, colourNames, inspectDocument, validateDocument, Div
 import type { DocumentModel } from './model.ts';
 import { documentHistoryPatch, summarizeChange, touchedNodeIds } from './diff.ts';
 import { replayHistory } from './history-replay.ts';
-import { operationPatch } from './ops.ts';
+import { applyOperationPatch, operationPatch } from './ops.ts';
 import { HistoryLine, planHistoryTraversal, validateHistoryNavigation, planHistoryNavigation } from './history.ts';
 import { readProject, writeProject, patchSettings, listComponents, instancesOf, expandFrame } from './project.ts';
 import { exportHtml } from './codec.ts';
@@ -429,11 +429,12 @@ export class BrowserRuntime {
     return this.enqueue(() => this._patch({ documentId, expectedVersion, expectedRender, patch, actor, group, label, undoable }));
   }
 
-  async _patch({ documentId, expectedVersion, expectedRender, patch, actor = 'agent', group, label, undoable = true, kind = 'patch' }: any) {
+  async _patch({ documentId, expectedVersion, expectedRender, patch, actor = 'agent', group, label, undoable = true, kind = 'patch', structural = false }: any) {
     const previous = this.getEntry(documentId);
     assertPatchVersion(expectedVersion, previous.document);
     assertExpectedRender(expectedRender, previous);
-    const candidate = applyDocumentPatch(previous.document, patch, { colourNames: colourNames(this.settings.tokens, previous.document.tokens) });
+    const candidate = structural ? applyOperationPatch(previous.document, patch)
+      : applyDocumentPatch(previous.document, patch, { colourNames: colourNames(this.settings.tokens, previous.document.tokens) });
     candidate.version = previous.document.version + 1;
     if (sameDocument(candidate, previous.document)) {
       return { documentId, version: previous.document.version, render: previous.render, revision: this.revision, seq: null, summary: 'no change', changedNodeIds: [], rerendered: [], saved: false };
@@ -490,7 +491,7 @@ export class BrowserRuntime {
       const { patch, ids, removed } = operationPatch(entry.document, op, { frame: id => this.documents.get(id)?.document, usedBy: this.usedBy(documentId) }) as any;
       const subject = (op.ids ?? [op.id ?? ids?.[0]]).filter(Boolean);
       const verb = ({ remove: 'delete', duplicate: 'duplicate', move: 'move', insert: 'add', text: 'edit text of', wrap: 'wrap', unwrap: 'unwrap', detach: 'detach', rename: 'rename' } as Record<string, string>)[op.type] ?? op.type;
-      const result = await this._patch({ documentId, expectedVersion, expectedRender, patch, actor, group, label: label ?? `${verb} ${subject.slice(0, 3).join(', ')}${subject.length > 3 ? ` +${subject.length - 3}` : ''}`.trim() });
+      const result = await this._patch({ documentId, expectedVersion, expectedRender, patch, actor, group, structural: true, label: label ?? `${verb} ${subject.slice(0, 3).join(', ')}${subject.length > 3 ? ` +${subject.length - 3}` : ''}`.trim() });
       return { ...result, ids: ids ?? [], removed: removed ?? [] };
     });
   }

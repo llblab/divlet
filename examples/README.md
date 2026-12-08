@@ -26,6 +26,8 @@ The native project and frame use unfrozen `schemaVersion: 1`, including explicit
 
 ## Other scenarios
 
-The studio layout in `examples/studio/` and the [Markdown handbook](handbook/content/index.md) remain independent scenarios. `npm run demo:site` opens `examples/handbook/`, whose template, Markdown, `site.json` and guide assets remain separate authored inputs, not one portable `.divlet` file. All three native examples use unfrozen `schemaVersion: 1`. Authored PEN examples have been removed from this repository; the PEN importer and its tests remain supported. New empty workspaces retain the existing starter until the separately tracked template-initialization work is implemented.
+The studio layout in `examples/studio/` and the [Markdown handbook](handbook/content/index.md) remain independent scenarios. `npm run demo:site` opens `examples/handbook/`, whose template, Markdown, `site.json` and guide assets remain separate authored inputs, not one portable `.divlet` file. The native examples use unfrozen `schemaVersion: 1`. Authored PEN examples have been removed from this repository; the PEN importer and its tests remain supported. New empty workspaces retain the existing starter until the separately tracked template-initialization work is implemented.
+
+[Workshop signup](handoff/workshops.divlet) is a small native project for testing a handoff without the original chat. The [handoff guide](../docs/project-memory.md) explains how to pass it to another agent and check the result.
 
 [Project README](../README.md) · [Board and files](../docs/board.md) · [Format](../docs/format.md) · [Testing](../docs/testing.md)

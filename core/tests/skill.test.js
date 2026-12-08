@@ -170,7 +170,7 @@ test('a copied standalone skill stands on its own, and the install path is the d
 
 test('the preview verification it teaches is the shape the runtime returns', async () => {
   const runtime = await readFile(path.join(root, 'core/lib/runtime.js'), 'utf8');
-  const section = source.split('What a good `view:preview` answer looks like')[1]?.split('4. `divlet_mark`')[0];
+  const section = source.split('For visual verification use `divlet_read view:preview`')[1]?.split('### Semantic project memory')[0];
   assert.ok(section, 'the verification step says what a good answer is');
   for (const field of ['observation', 'overflowX', 'overflowY', 'contentHeight', 'viewport', 'rect']) {
     assert.ok(section.includes(field), `the skill names ${field}`);

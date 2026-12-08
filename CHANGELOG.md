@@ -2,6 +2,10 @@
 
 Implemented product outcomes live here. Contributor constraints are in [AGENTS.md](AGENTS.md), current contracts in [docs/](docs/README.md), and remaining work in [BACKLOG.md](BACKLOG.md).
 
+## Unreleased
+
+- **Pass on the meaning of a layout.** The board workflow skill teaches agents to read, preserve and update durable intent, constraints and open questions in existing project metadata. A native workshop example shows a handoff without the original conversation. An empty Metadata section offers one **Add metadata** action instead of an empty JSON editor; removing obsolete nested keys keeps unrelated notes. Structural edits retain stored metadata and instance override deletions when copying or moving their owning nodes.
+
 ## 4.0.0 — Declarative plugins and editable PEN import with Peen
 
 - **One declarative Plugin API.** Trusted Node hosts can register importers, exporters, style engines and inspector modules together. The host checks API compatibility and rejects conflicts before installing any contribution. Existing entry points and registration methods remain available.

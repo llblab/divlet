@@ -319,22 +319,50 @@ function artboardView(doc, model) {
     tidy.addEventListener('click', () => css.format());
     cssBox.append(css.wrap, tidy);
     view.push(section('css', details('Custom CSS', cssBox, !!model.css)));
-    view.push(section('meta', details('Metadata', metadataField('metadata', model.metadata, next => quiet(commit(id, { metadata: next }, { label: 'edit metadata' }))), false, Object.keys(model.metadata || {}).length)));
+    view.push(section('meta', metadataFold('metadata', model.metadata, next => quiet(commit(id, { metadata: next }, { label: 'edit metadata', expectedVersion: model.version })))));
   }
   // Every artboard action in one row; what does not fit moves into a trailing dropdown by itself.
   view.push(overflowBar(actions.artboardBarItems(id)));
   return view;
 }
 
-/** Metadata as JSON; removed keys become null in the patch so they are really deleted. */
-function metadataField(key, current, save) {
-  return textField(key, JSON.stringify(current || {}, null, 2), v => {
-    let parsed;
-    try { parsed = JSON.parse(v || '{}'); } catch (error) { toast(`Metadata must be valid JSON: ${error.message}`); return; }
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) { toast('Metadata must be a JSON object'); return; }
-    const removed = Object.fromEntries(Object.keys(current || {}).filter(k => !(k in parsed)).map(k => [k, null]));
-    save({ ...removed, ...parsed });
+const record = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+
+/** Turn the edited JSON snapshot into merge edits, preserving unchanged data such as literal nulls. */
+function metadataChanges(before, after) {
+  const edits = Object.keys(before).filter(key => !Object.hasOwn(after, key)).map(key => [key, null]);
+  for (const [key, value] of Object.entries(after)) {
+    const old = Object.hasOwn(before, key) ? before[key] : undefined;
+    if (old === value) continue;
+    if (record(value) && record(old)) {
+      const nested = metadataChanges(old, value);
+      if (Object.keys(nested).length) edits.push([key, nested]);
+    } else if (!Array.isArray(value) || JSON.stringify(old) !== JSON.stringify(value)) edits.push([key, value]);
+  }
+  return Object.fromEntries(edits);
+}
+
+function metadataFold(key, current = {}, save) {
+  const count = Object.keys(current).length;
+  const editor = () => textField(key, count ? JSON.stringify(current, null, 2) : '', raw => {
+    try {
+      const next = JSON.parse(raw.trim() || '{}');
+      if (!record(next)) { toast('Metadata must be a JSON object'); return; }
+      const patch = metadataChanges(current, next);
+      if (Object.keys(patch).length) save(patch);
+    } catch (error) { toast(`Cannot edit metadata: ${error.message}`); }
   }, { mono: true, multiline: true, placeholder: '{ "intent": "…" }', label: 'Metadata JSON' });
+  if (count) return details('Metadata', editor(), true, count);
+  const empty = el('div', 'metadata-empty');
+  const add = el('button', 'link-button', 'Add metadata');
+  add.type = 'button';
+  empty.append(el('span', '', 'No metadata'), add);
+  add.addEventListener('click', () => {
+    const field = editor();
+    empty.replaceWith(field);
+    field.focus();
+  });
+  return details('Metadata', empty);
 }
 
 /** Two inputs that commit together, on Enter in either one or when the second loses focus. */
@@ -792,7 +820,7 @@ function nodeView(doc, model, nodeIds) {
     view.push(section('attrs', details('Attributes', attributesEditor(node, (attrs, label) => refreshed(commit(doc.id, { nodes: { [node.id]: { attrs } } }, { label: `${label} on ${node.id}` }))), true, Object.keys(node.attrs).length)));
     view.push(section('style', details('More CSS', kvEditor(doc.id, node, 'style'), Object.keys(customStyle(node)).length > 0, Object.keys(customStyle(node)).length)));
   }
-  view.push(section('node-meta', details('Metadata', metadataField('node-metadata', node.metadata, next => quiet(commit(doc.id, { nodes: { [node.id]: { metadata: next } } }, { label: `edit metadata of ${node.id}` }))), false, Object.keys(node.metadata || {}).length)));
+  view.push(section('node-meta', metadataFold('node-metadata', node.metadata, next => quiet(commit(doc.id, { nodes: { [node.id]: { metadata: next } } }, { label: `edit metadata of ${node.id}`, expectedVersion: model.version })))));
   const observed = store.observations.get(doc.id);
   const measured = observed?.nodes.find(item => item.id === node.id);
   if (measured && observed.render === doc.render) {

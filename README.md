@@ -13,6 +13,7 @@ A layout board for coding agents. Your pages are real HTML in live artboards; yo
 - **Open Pencil designs.** Open a supported `.pen` file to create an editable Divlet project beside it without changing the source. See [import limits and plugin authoring](docs/plugins.md).
 - **Point, then ask.** Select an element and ask your agent to change it. Pi and MCP share the same validated tools.
 - **Build once, reuse.** Components, instance overrides, shared tokens and project CSS keep related pages connected.
+- **Hand off the intent.** [Use metadata](docs/project-memory.md) to carry decisions and constraints with the layout into the next session.
 - **Local and yours.** Projects are files in your workspace with autosave, history and undo. The board binds to loopback.
 
 ## Quick start

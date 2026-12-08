@@ -6,6 +6,7 @@ Start with the [project README](../README.md) for the product overview and a wor
 
 - [Using the board](board.md): Canvas controls, selection, panels, components, project files, imports and independent static output.
 - [Connecting an agent](agents.md): Pi and MCP setup, the workflow skill, the seven tools and JavaScript entry points.
+- [Hand off a project with metadata](project-memory.md): Preserve intent, constraints and open questions in native projects, with a worked workshop handoff.
 
 ## Technical guides
 

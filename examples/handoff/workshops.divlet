@@ -1,0 +1,153 @@
+{
+  "schemaVersion": 1,
+  "name": "Workshop signup",
+  "version": 1,
+  "tokens": {},
+  "css": "body{margin:0;background:#f4efe6;color:#242b27;font:16px/1.5 system-ui,sans-serif}main{box-sizing:border-box;max-width:38rem;padding:clamp(1rem,5vw,3rem);margin-inline:auto}h1{line-height:1.13;font-size:clamp(2rem,7vw,3.8rem);margin:0 0 1rem}button{border:0;border-radius:.5rem;padding:.7rem 1rem;background:#204c3a;color:#fff;font:inherit;font-weight:650}p{margin:0 0 1.25rem}",
+  "metadata": {
+    "intent": "Help neighbors try a workshop before committing to attend.",
+    "constraints": [
+      "A seat hold is nonbinding. Never imply payment, checkout, or a confirmed booking."
+    ]
+  },
+  "frames": [
+    {
+      "id": "workshop",
+      "name": "Workshop details",
+      "version": 1,
+      "artboard": {
+        "x": 0,
+        "y": 0,
+        "width": 620,
+        "height": 380
+      },
+      "rootId": "main",
+      "tokens": {},
+      "css": "",
+      "metadata": {
+        "behavior": "Static prototype. An available session can request a hold; no endpoint or timer is connected.",
+        "states": [
+          "Available: offer a hold",
+          "Full: show an availability message"
+        ],
+        "openQuestions": [
+          "How long should a seat hold last?"
+        ]
+      },
+      "nodes": {
+        "main": {
+          "id": "main",
+          "type": "element",
+          "tag": "main",
+          "attrs": {},
+          "className": "",
+          "style": {},
+          "metadata": {},
+          "children": [
+            "heading",
+            "summary",
+            "seat-action"
+          ]
+        },
+        "heading": {
+          "id": "heading",
+          "type": "element",
+          "tag": "h1",
+          "attrs": {},
+          "className": "",
+          "style": {},
+          "metadata": {},
+          "children": [
+            "heading-text"
+          ]
+        },
+        "heading-text": {
+          "id": "heading-text",
+          "type": "text",
+          "content": "Saturdays in the print room",
+          "metadata": {}
+        },
+        "summary": {
+          "id": "summary",
+          "type": "element",
+          "tag": "p",
+          "attrs": {},
+          "className": "",
+          "style": {},
+          "metadata": {},
+          "children": [
+            "summary-text"
+          ]
+        },
+        "summary-text": {
+          "id": "summary-text",
+          "type": "text",
+          "content": "Try making a two-color print. Materials are provided; no experience needed.",
+          "metadata": {}
+        },
+        "seat-action": {
+          "id": "seat-action",
+          "type": "ref",
+          "ref": "library/hold-action",
+          "descendants": {},
+          "metadata": {
+            "binding": "This occurrence concerns the Saturday printmaking session, not the whole workshop series."
+          }
+        }
+      }
+    },
+    {
+      "id": "library",
+      "name": "Components",
+      "version": 1,
+      "artboard": {
+        "x": 690,
+        "y": 0,
+        "width": 310,
+        "height": 180
+      },
+      "rootId": "library-root",
+      "tokens": {},
+      "css": "",
+      "metadata": {},
+      "nodes": {
+        "library-root": {
+          "id": "library-root",
+          "type": "element",
+          "tag": "main",
+          "attrs": {},
+          "className": "",
+          "style": {},
+          "metadata": {},
+          "children": [
+            "hold-action"
+          ]
+        },
+        "hold-action": {
+          "id": "hold-action",
+          "type": "element",
+          "tag": "button",
+          "attrs": {
+            "type": "button"
+          },
+          "className": "",
+          "style": {},
+          "metadata": {
+            "intent": "Ask for a temporary seat hold.",
+            "rationale": "Use ‘Hold a seat’ when naming the action: ‘Book now’ suggests a confirmed place. Keep this wording appropriate across workshops."
+          },
+          "children": [
+            "hold-label"
+          ],
+          "reusable": true
+        },
+        "hold-label": {
+          "id": "hold-label",
+          "type": "text",
+          "content": "Continue",
+          "metadata": {}
+        }
+      }
+    }
+  ]
+}

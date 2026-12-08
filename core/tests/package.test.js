@@ -77,7 +77,7 @@ test('the npm package includes public entrypoints and a complete documentation l
   assert.equal(pkg.bin, undefined, 'executables belong to the scoped adapter packages');
   assert.equal(pkg.pi, undefined);
   assert.ok(files.has('skills/divlet/SKILL.md'));
-  for (const source of ['examples/landing/landing.divlet', 'examples/studio/project.divlet', 'examples/handbook/project.divlet']) {
+  for (const source of ['examples/landing/landing.divlet', 'examples/studio/project.divlet', 'examples/handbook/project.divlet', 'examples/handoff/workshops.divlet']) {
     assert.ok(files.has(source));
     const bytes = await readFile(path.join(root, source), 'utf8');
     const project = readProject(JSON.parse(bytes));
@@ -90,6 +90,8 @@ test('the npm package includes public entrypoints and a complete documentation l
   for (const source of [
     'examples/README.md',
     'examples/landing/landing.divlet',
+    'examples/handoff/workshops.divlet',
+    'docs/project-memory.md',
     'examples/handbook/site.json',
     'examples/handbook/content/index.md',
     'examples/handbook/content/guide/index.md',

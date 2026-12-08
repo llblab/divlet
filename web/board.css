@@ -621,6 +621,8 @@ textarea.field { overflow: auto; }
 .fold[open] > summary::before { transform: rotate(45deg); }
 .fold[open] > summary { margin-bottom: 6px; }
 .fold-count { font: 10.5px var(--mono); color: var(--muted); }
+.metadata-empty { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; color: var(--muted); font-size: 11.5px; }
+.metadata-empty .link-button { min-height: 24px; }
 .caption { font-size: 11px; color: var(--muted); }
 /* Key–value rows share one label column, as wide as the longest label (up to 45%). */
 .rows { display: grid; grid-template-columns: 16px fit-content(45%) minmax(0, 1fr) auto; gap: 5px; }

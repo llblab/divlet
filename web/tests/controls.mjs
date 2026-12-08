@@ -245,11 +245,26 @@ try {
   await page.locator('#inspector [data-key="css"]').fill('main { outline: 1px solid red; }');
   await page.locator('#inspector [data-key="css"]').press('Control+Enter');
   await waitUntil(() => doc(fresh).css.includes('outline'), 'edit css');
-  await page.locator('#inspector summary', { hasText: 'Metadata' }).click();
-  await page.locator('#inspector [data-key="metadata"]').fill('{ "intent": "Landing for tests" }');
-  await page.locator('#inspector [data-key="metadata"]').press('Control+Enter');
-  await waitUntil(() => doc(fresh).metadata.intent === 'Landing for tests', 'edit metadata');
-  check('tokens add / edit / remove, CSS and metadata');
+  await openFold('Metadata');
+  const metadataSection = page.locator('#inspector [data-section="meta"]');
+  const json = metadataSection.getByRole('textbox', { name: 'Metadata JSON' });
+  const addMetadata = metadataSection.getByRole('button', { name: 'Add metadata', exact: true });
+  await addMetadata.waitFor();
+  assert.equal(await json.count(), 0, 'empty metadata is an affordance, not an empty JSON editor');
+  const beforeMetadata = doc(fresh).version;
+  await addMetadata.focus();
+  await addMetadata.press('Enter');
+  assert.equal(await json.evaluate(node => node === document.activeElement && !node.value), true);
+  assert.equal(doc(fresh).version, beforeMetadata, 'opening the editor does not author data');
+  await json.fill('{ "intent": "Landing for tests", "behavior": { "keep": "Show a draft", "obsolete": "Old copy" } }');
+  await json.press('Control+Enter');
+  await waitUntil(() => doc(fresh).metadata.intent === 'Landing for tests', 'add metadata');
+  await waitUntil(async () => await metadataSection.locator('.fold-count').textContent() === '2', 'populated metadata becomes discoverable');
+  await json.fill('{ "intent": "Landing for tests", "behavior": { "keep": "Show a draft" } }');
+  await json.press('Control+Enter');
+  await waitUntil(() => !Object.hasOwn(doc(fresh).metadata.behavior, 'obsolete'), 'remove stale nested metadata');
+  assert.deepEqual(doc(fresh).metadata.behavior, { keep: 'Show a draft' });
+  check('tokens add / edit / remove, CSS and keyboard metadata editing with nested deletion');
 
   // more menu, duplicate, delete with undo toast
   await board(fresh).hover();
