@@ -111,6 +111,4 @@ Complete the remaining migration under `strict` + `erasableSyntaxOnly`, preservi
 
 ## Gated
 
-- [ ] **DIVLET 4.0.0 — Release after the Peen 0.3.0 cutover.** Before tagging Divlet, verify the published `@divlet/peen@0.3.0` archive against the lockfile and install it from npm for the [Peen-only import checks](docs/pen-import-boundary.md). Verify the matching GitHub Release, all five npm packages and clean registry installation before claiming publication. See [npm publication](docs/publishing.md).
-
 - [ ] **LOCAL-PI — Refresh a legacy checkout installation only with operator approval.** Use the built top-level `pi/` package, never the root or removed `packages/pi`/`adapters/pi` paths. Coordinate local dependency refresh and reload with the session owner; do not restart active owners or discard their History as an installation shortcut.
