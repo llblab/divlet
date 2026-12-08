@@ -2,6 +2,8 @@
 
 Divlet's importer uses the public `@divlet/peen` 0.3.0 API. Release validation checks the registry archive against the dependency pin. Peen remains independent of Divlet and has no knowledge of the `.divlet` format.
 
+For direct reading, editing or rendering of saved PEN files without conversion, use [Peen](https://github.com/llblab/peen) itself. The [Divlet skill's PEN workflow](../skills/divlet/SKILL.md#choose-the-pen-workflow) links to the optional upstream skill. It is not required for Divlet's importer.
+
 ## Ownership
 
 | Peen interprets the source | Divlet's plugin converts the result |

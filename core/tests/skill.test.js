@@ -95,6 +95,19 @@ test('every error code and document it sends the agent to exists', async () => {
   }
 });
 
+test('the PEN workflow links to the optional upstream skill without making it part of setup', () => {
+  const pen = source.split('### Choose the PEN workflow')[1]?.split('## 3. The loop')[0];
+  assert.ok(pen, 'choose import or direct work before the Divlet editing loop');
+  const [convert, direct] = pen.split('- **Work directly with PEN:**');
+  assert.match(convert, /`divlet_open`.*saved `\.pen`/);
+  assert.doesNotMatch(convert, /skills add llblab\/peen/);
+  const upstream = 'https://raw.githubusercontent.com/llblab/peen/main/skills/peen-bootstrap/SKILL.md';
+  const command = 'npx skills add llblab/peen --skill peen-bootstrap --global';
+  assert.ok(direct.includes(upstream) && direct.includes(command));
+  assert.match(direct, /If the skill is missing/);
+  assert.ok(!source.split('### Choose the PEN workflow')[0].includes(command), 'ordinary Divlet setup does not install Peen skill');
+});
+
 test('meaningful navigation is the default and its examples reach real portable targets', async t => {
   const navigation = source.split('### Meaningful navigation')[1]?.split('## 4.')[0];
   assert.ok(navigation, 'navigation belongs in the working loop, not only optional deeper reading');
