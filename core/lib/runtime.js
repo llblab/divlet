@@ -1117,10 +1117,10 @@ await this.importProject(project.settings, project.frames, hash);
       const entry = this.getEntry(documentId);
       if (expectedVersion !== entry.document.version) fail('REVISION_CONFLICT', `Expected frame version ${entry.document.version}; received ${expectedVersion}. Read the frame again.`, { actualVersion: entry.document.version });
       this.assertWritable();
-      const { patch, ids, removed } = operationPatch(entry.document, op, { frame: id => this.documents.get(id)?.document, usedBy: this.usedBy(documentId) });
+      const { patch, ids, removed, storedSnapshots } = operationPatch(entry.document, op, { frame: id => this.documents.get(id)?.document, usedBy: this.usedBy(documentId) });
       if (op.type === 'insert' && op.html !== undefined) {
         // Clipboard/HTML fragments cannot borrow the receiver's asset namespace via CSS, srcset or compiler output.
-        const candidate = applyOperationPatch(entry.document, patch);
+        const candidate = applyDocumentPatch(entry.document, patch);
         const classes = [...new Set(Object.values(candidate.nodes).filter(node => !entry.document.nodes[node.id] && node.type === 'element').flatMap(node => node.className.split(/\s+/)).filter(Boolean))];
         const css = await compileClasses({}, classes, PACKAGE_ROOT);
         const html = `<style>${css}</style>` + ids.map(nodeId => exportHtml(candidate, { nodeId })).join('\n');
@@ -1128,7 +1128,7 @@ await this.importProject(project.settings, project.frames, hash);
       }
       const subject = (op.ids ?? [op.id ?? ids?.[0]]).filter(Boolean);
       const verb = { remove: 'delete', duplicate: 'duplicate', move: 'move', insert: 'add', text: 'edit text of', wrap: 'wrap', unwrap: 'unwrap', detach: 'detach', rename: 'rename' }[op.type] ?? op.type;
-      const result = await this._patch({ documentId, expectedVersion, expectedRender, patch, actor, group, structural: true, label: label ?? `${verb} ${subject.slice(0, 3).join(', ')}${subject.length > 3 ? ` +${subject.length - 3}` : ''}`.trim() });
+      const result = await this._patch({ documentId, expectedVersion, expectedRender, patch, actor, group, structural: storedSnapshots, label: label ?? `${verb} ${subject.slice(0, 3).join(', ')}${subject.length > 3 ? ` +${subject.length - 3}` : ''}`.trim() });
       return { ...result, ids: ids ?? [], removed: removed ?? [] };
     });
   }

@@ -82,6 +82,25 @@ test('native structural edits on both writers retain stored null metadata and ov
   sameState(writers, 'structural metadata Undo/Redo');
 });
 
+test('new insert and wrap specs retain sparse null behavior independently of stored snapshots', async t => {
+  const source = await fs.readFile(path.join(root, 'examples/handoff/workshops.divlet'), 'utf8');
+  const writers = await pair(source);
+  t.after(() => writers.close());
+  const model = () => writers.node.getEntry('workshop').document;
+  const spec = { tag: 'section', attrs: { title: null, 'data-example': 'kept' }, style: { color: null, display: 'block' } };
+  const edit = async op => {
+    const result = await both(writers, 'divlet_edit', { frameId: 'workshop', expectedVersion: model().version, op });
+    assert.ok(result.ok, JSON.stringify(result)); sameState(writers, op.type); return model().nodes[result.node.ids[0]];
+  };
+  for (const op of [{ type: 'insert', parentId: 'main', spec }, { type: 'wrap', id: 'heading', spec }]) {
+    const node = await edit(op);
+    assert.deepEqual(node.attrs, { 'data-example': 'kept' });
+    assert.deepEqual(node.style, { display: 'block' });
+  }
+  const instance = await edit({ type: 'insert', parentId: 'main', spec: { ref: 'library/hold-action', descendants: { 'hold-action': { metadata: { rationale: null } } } } });
+  assert.deepEqual(instance.descendants, { 'hold-action': { metadata: {} } });
+});
+
 const pick = (value, keys) => Object.fromEntries(keys.filter(key => value && key in value).map(key => [key, value[key]]));
 const RESULT = ['documentId', 'version', 'revision', 'seq', 'summary', 'changedNodeIds', 'rerendered', 'saved', 'ids', 'removed', 'project'];
 

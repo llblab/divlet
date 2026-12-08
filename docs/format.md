@@ -165,7 +165,7 @@ An element with `reusable: true` defines a component subtree. A ref names `nodeI
 
 Supported override fields are `tag`, `className`, `style`, `attrs`, `metadata`, `text` and `content`. `className` replaces the class string. Style, attributes and metadata merge by key, with null member values removing keys. A text node accepts `content` and metadata, not element fields. An element accepts `text` only when it has no children or a single text child; mixed content must be addressed through its text nodes. Top-level null is not a universal override reset operation.
 
-Structural edits distinguish complete new nodes and copied override entries from sparse tool patches. For example, duplicating an instance preserves stored null members, including an override that masks an inherited metadata key. An ordinary patch still treats a null member as a deletion.
+Structural edits distinguish copies of stored nodes and overrides from sparse patches and new insert/wrap specs. For example, duplicating an instance preserves stored null members, including an override that masks an inherited metadata key. An ordinary patch still treats a null member as a deletion.
 
 Internal node IDs, DOM `attrs.id` and instance occurrence addresses are distinct. Expansion produces a derived tree; the canonical project retains its reusable definitions and ref nodes. Generated part IDs and browser instrumentation must not become accidental substitutes for those stored identities.
 

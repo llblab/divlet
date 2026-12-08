@@ -1,8 +1,8 @@
 /*
  * Structural operations on one frame: remove, duplicate, move, insert, set text, wrap, unwrap, detach an instance and rename.
  * Each one returns node changes plus a few pointers. Writers apply them to a validated frame and accept the candidate
- * through the same persistence and History path as a hand-written patch. Newly created nodes and copied overrides are
- * snapshots, not merge edits; in particular, null members inside them are data.
+ * through the same persistence and History path as a hand-written patch. When operating on previously admitted nodes,
+ * copies of those stored nodes and overrides are snapshots, not merge edits; null members inside them are data.
  *
  * Operations are the product's vocabulary — the Pi tools and the MCP tools name the same ones — so `Operation` is exported and
  * every adapter speaks it instead of inventing its own shape.
@@ -473,10 +473,11 @@ export function applyOperation(doc: DocumentModel, op: Operation, { frame = null
 }
 
 /** Convert an operation result into a document patch plus metadata. */
-export function operationPatch(doc: DocumentModel, op: Operation, context?: { frame?: FrameLookup | null; usedBy?: string[] }): { patch: Omit<OpsPatch, 'removed' | 'ids' | 'map'>; removed?: NodeId[]; ids?: NodeId[]; map?: Record<string, string> } {
+export function operationPatch(doc: DocumentModel, op: Operation, context?: { frame?: FrameLookup | null; usedBy?: string[] }): { patch: Omit<OpsPatch, 'removed' | 'ids' | 'map'>; storedSnapshots: boolean; removed?: NodeId[]; ids?: NodeId[]; map?: Record<string, string> } {
   const { patch } = applyOperation(doc, op, context);
   const { removed, ids, map, ...rest } = patch;
-  return { patch: rest, removed, ids, map };
+  const storedSnapshots = op.type === 'duplicate' || op.type === 'rename' || op.type === 'detach';
+  return { patch: rest, removed, ids, map, storedSnapshots };
 }
 
 export type { NodeSpec };

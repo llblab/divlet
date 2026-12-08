@@ -488,10 +488,10 @@ export class BrowserRuntime {
     return this.enqueue(async () => {
       const entry = this.getEntry(documentId);
       if (expectedVersion !== entry.document.version) fail('REVISION_CONFLICT', `Expected frame version ${entry.document.version}; received ${expectedVersion}. Read the frame again.`, { actualVersion: entry.document.version });
-      const { patch, ids, removed } = operationPatch(entry.document, op, { frame: id => this.documents.get(id)?.document, usedBy: this.usedBy(documentId) }) as any;
+      const { patch, ids, removed, storedSnapshots } = operationPatch(entry.document, op, { frame: id => this.documents.get(id)?.document, usedBy: this.usedBy(documentId) }) as any;
       const subject = (op.ids ?? [op.id ?? ids?.[0]]).filter(Boolean);
       const verb = ({ remove: 'delete', duplicate: 'duplicate', move: 'move', insert: 'add', text: 'edit text of', wrap: 'wrap', unwrap: 'unwrap', detach: 'detach', rename: 'rename' } as Record<string, string>)[op.type] ?? op.type;
-      const result = await this._patch({ documentId, expectedVersion, expectedRender, patch, actor, group, structural: true, label: label ?? `${verb} ${subject.slice(0, 3).join(', ')}${subject.length > 3 ? ` +${subject.length - 3}` : ''}`.trim() });
+      const result = await this._patch({ documentId, expectedVersion, expectedRender, patch, actor, group, structural: storedSnapshots, label: label ?? `${verb} ${subject.slice(0, 3).join(', ')}${subject.length > 3 ? ` +${subject.length - 3}` : ''}`.trim() });
       return { ...result, ids: ids ?? [], removed: removed ?? [] };
     });
   }
