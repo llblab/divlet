@@ -1,7 +1,9 @@
-// Audit the installed public Peen API, not the plugin's own interpretation or Peen internals.
+// Reproduce release boundary cases against the installed public Peen API and the Divlet importer independently.
 import assert from 'node:assert/strict';
 import { Session } from '@divlet/peen';
 import { parseDocument, expandNode, layoutDocument, layoutEntries, resourceReferences, resolvePath, resolveVariables, variableValue } from '@divlet/peen/core';
+import importer from '../index.js';
+import { flatMesh } from '../../../core/tests/fixtures/native-mesh.js';
 
 const input = { version: '2.26', variables: { ink: { type: 'color', value: '#123456' } }, children: [{ id: 'page', type: 'page', children: [
   { id: 'card', type: 'frame', reusable: true, layout: 'vertical', width: 200, height: 100, children: [{ id: 'label', type: 'text', content: 'Label', fill: '$ink' }] },
@@ -26,6 +28,24 @@ const session = Session.from(input);
 const html = (await session.renderNodes(['instance'], 'html-css', { includeLayerIds: true })).outputs[0].data;
 assert.match(html, /data-id="replacement"[^>]+position:absolute[^>]+width:16px/);
 assert.doesNotMatch(html, /\bcomponent\b|\bdescendants\b/);
-const svg = (await session.renderNodes(['triangle'], 'svg')).outputs[0].data;
-assert.match(svg, / d="M[^"AQCL]+ L[^"AQC]+ Z"/, 'the rounded triangle is exported with straight segments only');
-console.log('Verified: replacement path, resource inventory, opaque-field substitution, fixed HTML output and straight polygon corners.');
+const fixture = { version: '2.21', children: [
+  { id: 'mesh', type: 'rectangle', width: 64, height: 64, fill: flatMesh() },
+  { id: 'triangle', type: 'polygon', width: 64, height: 64, polygonCount: 3, cornerRadius: 4, fill: '#123456' },
+  { id: 'hug', type: 'frame', x: 40, width: 'fit_content(120)', height: 64, layout: 'vertical' },
+] };
+const peen = Session.from(fixture);
+const diagnostics = [];
+const { outputs: [mesh, triangle] } = await peen.renderNodes(['mesh', 'triangle'], 'svg', { onDiagnostic: issue => diagnostics.push(issue) });
+const native = JSON.parse(importer.convert(new TextEncoder().encode(JSON.stringify(fixture)), { name: 'Release boundary' }).text);
+const frames = new Map(native.frames.map(frame => [frame.id, frame]));
+assert.ok(diagnostics.some(issue => issue.code === 'mesh-gradient-fallback' && issue.nodeId === 'mesh'));
+assert.doesNotMatch(mesh.data, /<image\b/);
+assert.match(native.css, /data:image\/png;base64,/);
+assert.match(triangle.data, / d="M[^"AQCL]+ L[^"AQC]+ Z"/, 'the rounded triangle is exported with straight segments only');
+assert.ok(Object.values(frames.get('triangle').nodes).some(node => node.tag === 'path' && /A4 4/.test(node.attrs.d)), 'Divlet imports the same polygon with arcs');
+assert.equal(peen.layoutFor('hug').pages[0].width, 160, 'page extent includes the 40px layer offset');
+assert.equal(frames.get('hug').artboard.width, 120, 'import uses the measured layer width, not page extent');
+console.log(JSON.stringify({
+  reproduced: ['effective replacement address', 'opaque extension value substituted', 'absolute HTML export', 'mesh falls back to one color', 'rounded polygon loses its arcs'],
+  existingApiWorks: ['resource inventory', 'literal variable lookup', 'intrinsic artboard layer bounds'],
+}, null, 2));

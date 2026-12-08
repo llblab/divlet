@@ -50,7 +50,7 @@ export function sourceFrame(input, rootId, options = {}) {
  * use (typically `var(--token)`, declaring the token itself) or null to inline the literal. Without it every variable is
  * resolved to its literal value. `includeProjectCss: false` leaves shared authored CSS with the converter for final ordering.
  */
-function sourceFrameView(project, rootId, { reference, includeProjectCss = true } = {}) {
+function sourceFrameView(project, rootId, { reference, includeProjectCss = true, measureViewport } = {}) {
   const settings = project.settings;
   const view = materializeProject(project, { rootIds: [rootId] });
   const root = view.roots[0];
@@ -306,11 +306,17 @@ function sourceFrameView(project, rootId, { reference, includeProjectCss = true 
   const rootIdView = render(root, null, true);
   const rawRoot = project.source.children.find(node => node.id === rootId);
   const htmlRoot = root.properties.divlet?.html && typeof root.properties.divlet.html === 'object';
+  let measured;
+  const validViewport = value => typeof value === 'number' && value >= 1 && value <= 16384;
   const viewport = (key, fallback) => {
     const raw = htmlRoot ? rawRoot.divlet.viewport[key] : root.properties[key];
     const value = typeof raw === 'string' && raw.startsWith('$') ? number(raw) : raw;
-    if (typeof value === 'number' && value >= 1 && value <= 16384) return value;
-    warn('AUTO_VIEWPORT', 'A temporary viewport is used for intrinsic root dimensions; measure content before claiming final artboard height.', rootId);
+    if (validViewport(value)) return value;
+    if (!htmlRoot && measureViewport) {
+      measured ??= measureViewport(rootId) ?? {};
+      if (validViewport(measured[key])) return measured[key];
+    }
+    warn('AUTO_VIEWPORT', 'No supported intrinsic layer bounds were available; a temporary viewport is used.', rootId);
     return fallback;
   };
   if (icons) warn('ICON_LIBRARY_POLICY', 'Lucide 1.67.0 with stroke width 2 is used; the PEN document does not pin an icon-library version.', rootId);

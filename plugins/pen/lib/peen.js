@@ -1,11 +1,24 @@
 // Peen owns the normalized PEN document; this adapter chooses which canvas layers become Divlet artboards.
-import { createDocument, parseDocument, PenError, variableValue } from '@divlet/peen/core';
+import { createDocument, findLayoutNode, layoutFor, parseDocument, PenError, variableValue } from '@divlet/peen/core';
 import { DivletError, SOURCE_LIMITS } from '../../../core/plugin-model.ts';
 
 /** Scope-free variable lookup for the importer's current unthemed profile. Do not resolve opaque extension fields. */
 export function penVariableValues(variables) {
   const context = { ...createDocument(), variables };
   return name => variableValue(context, name);
+}
+
+/** Use Peen's layer bounds, not page bounds (which include its canvas offset). */
+export function measurePenLayer(document, id) {
+  let approximate = false;
+  try {
+    const { pages, warnings } = layoutFor(document, id, { onDiagnostic: () => { approximate = true; } });
+    if (!approximate && !warnings.size && pages[0]) return findLayoutNode(pages[0].root, id)?.bounds;
+  } catch (error) {
+    if (error instanceof PenError && error.code === 'layout-limit') throw new DivletError('TOO_LARGE', error.message, { causeCode: error.code, nodeId: error.nodeId });
+    throw error;
+  }
+  return undefined;
 }
 
 export function readCanvas(input) {
@@ -40,5 +53,5 @@ export function readCanvas(input) {
     children.push(...page.children);
   }
   const { __flatCanvas, ...canvas } = document;
-  return { canvas: { ...canvas, children }, diagnostics };
+  return { canvas: { ...canvas, children }, document, diagnostics };
 }

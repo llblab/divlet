@@ -6,7 +6,7 @@
  */
 import postcss from 'postcss';
 import { readProject } from './source.js';
-import { penVariableValues, readCanvas } from './peen.js';
+import { measurePenLayer, penVariableValues, readCanvas } from './peen.js';
 import { sourceFrame } from './projection.js';
 import { validateSettings, writeProject, expandFrame, validateDocument, decodeCss } from '../../../core/plugin-model.ts';
 
@@ -246,12 +246,14 @@ function variableReferences(variables, tokens) {
  * `provenance` is stored under the project's `metadata.import`.
  */
 export function convertPen(input, { name, provenance } = {}) {
-  const { canvas, diagnostics } = readCanvas(input);
+  const { canvas, document, diagnostics } = readCanvas(input);
   const project = readProject(canvas);
   const tokens = colorTokens(project.source.variables, project.settings.tokens, project.source.divlet?.theme);
   const taken = new Set(), shared = new Set(), converted = [];
   const reference = variableReferences(project.source.variables, tokens);
-  const projections = project.source.children.map(root => sourceFrame(project, root.id, { reference, includeProjectCss: false }));
+  const projections = project.source.children.map(root => sourceFrame(project, root.id, {
+    reference, includeProjectCss: false, measureViewport: id => measurePenLayer(document, id),
+  }));
   const attribute = styleAttribute(projections, tokens, project.settings.css);
   refuseProjectionReferences(project.settings.css);
   const stats = { frames: 0, nodes: 0, utilities: 0, arbitrary: 0, declarations: 0, tokens: Object.keys(tokens).length, instances: 0 };

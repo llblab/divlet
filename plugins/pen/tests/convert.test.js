@@ -42,6 +42,17 @@ test('conversion covers every native node kind and leaves no PEN-specific carrie
   assert.equal(stats.arbitrary, 0);
 });
 
+test('intrinsic import viewports use Peen layer bounds rather than the canvas endpoint or an invented width', () => {
+  const source = { version: '2.21', children: [
+    { id: 'hug', type: 'frame', x: 40, y: 30, width: 'fit_content(120)', height: 64, layout: 'vertical' },
+    { id: 'empty', type: 'frame', width: 'fit_content', height: 'fit_content', layout: 'vertical' },
+  ] };
+  const { text } = convertPen(source), native = JSON.parse(text);
+  assert.deepEqual(native.frames[0].artboard, { x: 40, y: 30, width: 120, height: 64 });
+  assert.deepEqual(native.frames[1].artboard, { x: 0, y: 0, width: 1280, height: 800 });
+  assert.deepEqual(native.metadata.importWarnings.find(warning => warning.code === 'AUTO_VIEWPORT')?.nodes, ['empty']);
+});
+
 test('Peen pages become artboards in source order; cross-page components and loss warnings survive', () => {
   const card = { id: 'card', type: 'frame', reusable: true, width: 80, height: 24, layout: 'vertical', fill: '$accent', effect: { type: 'shadow', shadowType: 'inner' }, children: [{ id: 'title', type: 'text', content: 'Original' }] };
   const source = { version: '2.26', variables: { accent: { type: 'color', value: '#345678' } }, children: [
