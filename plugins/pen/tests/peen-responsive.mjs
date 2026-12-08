@@ -6,10 +6,12 @@ import importer from '../index.js';
 import { readProject } from '../../../core/lib/project.ts';
 import { prepareFrame } from '../../../core/lib/render.ts';
 
-const source = { version: '2.21', variables: { spacing: { type: 'number', value: 8 } }, children: [
+const source = { version: '2.21', variables: { spacing: { type: 'number', value: 8 }, offset: { type: 'number', value: 12 }, ink: { type: 'color', value: '#123456' } }, children: [
   { id: 'card', type: 'frame', width: 120, height: 100, fill: '#abcdef', layout: 'vertical', padding: '$spacing', gap: '$spacing', divlet: { attrs: { 'data-probe': 'outer' } }, children: [
     { id: 'short', type: 'rectangle', width: 24, height: 16, fill: '#fff', divlet: { attrs: { 'data-probe': 'short' } } },
     { id: 'flexible', type: 'rectangle', width: 'fill_container', height: 16, fill: '#123456', divlet: { attrs: { 'data-probe': 'flexible' } } },
+    { id: 'positioned', type: 'rectangle', width: 10, height: 10, layoutPosition: 'absolute', x: '$offset', y: 58,
+      effect: { type: 'shadow', shadowType: 'outer', color: '$ink', offset: { x: '$offset' } }, divlet: { attrs: { 'data-probe': 'positioned' } } },
   ] },
 ] };
 const { text } = importer.convert(new TextEncoder().encode(JSON.stringify(source)), { name: 'Responsive' });
@@ -25,7 +27,7 @@ try {
     const trial = structuredClone(source); trial.children[0].width = width;
     await page.locator('[data-probe=outer]').evaluate((node, size) => { node.style.width = `${size}px`; }, width);
     const root = layoutFor(parseDocument(trial), 'card').pages[0].root;
-    for (const id of ['short', 'flexible']) {
+    for (const id of ['short', 'flexible', 'positioned']) {
       const expected = findLayoutNode(root, id).bounds;
       const actual = await page.locator(`[data-probe=${id}]`).evaluate(node => {
         const { width, height, x, y } = node.getBoundingClientRect(); return { x, y, width, height };
@@ -33,5 +35,11 @@ try {
       assert.deepEqual(actual, expected);
     }
   }
-  console.log('Peen and native CSS agree on layer geometry at both widths; flow stays editable.');
+  await page.evaluate(() => { document.documentElement.style.setProperty('--offset', '20px'); document.documentElement.style.setProperty('--color-ink', '#432123'); });
+  const changed = await page.locator('[data-probe=positioned]').evaluate(node => {
+    const style = getComputedStyle(node); return { left: style.left, shadow: style.boxShadow };
+  });
+  assert.equal(changed.left, '20px');
+  assert.match(changed.shadow, /rgb\(67, 33, 35\) 20px/);
+  console.log('Peen and native CSS agree at both widths; flow, absolute offsets and shadow tokens stay editable.');
 } finally { await browser.close(); }

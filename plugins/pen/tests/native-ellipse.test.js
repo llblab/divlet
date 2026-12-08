@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { sourceFrame } from '../lib/projection.js';
 import { encodeHtml, decodeHtml, renderFile } from '../../../core/lib/codec.ts';
-import { readProject, writeProject } from '../lib/source.js';
+import { readProject } from '../lib/source.js';
 
 const source = () => ({ version: '2.21', fileToken: 'ELLIPSE-SOURCE-ONLY', variables: { ink: { type: 'color', value: '#123456' }, width: { type: 'number', value: 80 } }, children: [{ id: 'screen', type: 'frame', width: 320, height: 240, layout: 'none', children: [{ id: 'oval', type: 'ellipse', x: 12.5, y: 20, width: '$width', height: 40, fill: '$ink', stroke: '#abcdef', strokeWidth: 2, strokeAlignment: 'inner', foreign: { keep: true } }] }] });
 const node = frame => Object.values(frame.document.nodes).find(n => n.metadata?.pen?.sourceId === 'oval' && !n.metadata.pen.part);
@@ -12,7 +12,7 @@ test('native ellipses retain real oval geometry, numeric/color refs, inner strok
   assert.equal(oval.tag, 'div'); assert.equal(oval.metadata.pen.nodeType, 'ellipse'); assert.equal(oval.metadata.pen.presentation, 'native');
   assert.equal(oval.children.length, 0); assert.match(frame.document.css, /border-radius:50%/); assert.match(frame.document.css, /width:80px;height:40px/); assert.match(frame.document.css, /background-color:#123456/); assert.match(frame.document.css, /box-shadow:inset 0 0 0 2px #abcdef/);
   assert.deepEqual(decodeHtml(encodeHtml(frame.document), { previous: frame.document }), frame.document);
-  assert.ok(!renderFile(frame.document).includes(input.fileToken)); assert.deepEqual(input, before); assert.deepEqual(JSON.parse(writeProject(input)), before);
+  assert.ok(!renderFile(frame.document).includes(input.fileToken)); assert.deepEqual(input, before);
 });
 
 test('native elliptical image/layer fills and disabled typed colors do not become square boxes or visible disabled paint', () => {

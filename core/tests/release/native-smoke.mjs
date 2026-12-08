@@ -5,6 +5,7 @@ import { mkdtemp, mkdir, readFile, readdir, rename, rm, writeFile, copyFile } fr
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { localPeenArchive } from './local-peen.mjs';
 
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 const work = await mkdtemp(path.join(os.tmpdir(), 'divlet-native-public-'));
@@ -48,7 +49,7 @@ try {
   const defaults = path.join(work, 'defaults');
   await mkdir(defaults);
   await writeFile(path.join(defaults, 'package.json'), JSON.stringify({ name: 'default-consumer', private: true, type: 'module' }));
-  command('npm', ['install', '--offline', '--ignore-scripts', '--no-audit', '--no-fund', '--include=optional', ...archives], defaults);
+  command('npm', ['install', '--offline', '--ignore-scripts', '--no-audit', '--no-fund', '--include=optional', ...await localPeenArchive(root), ...archives], defaults);
   await writeFile(path.join(work, 'outside-consumer.mjs'), "throw new Error('outside module executed');");
   const defaultControl = command(process.execPath, ['--input-type=module', '-e', `
     import assert from 'node:assert/strict';

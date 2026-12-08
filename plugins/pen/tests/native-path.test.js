@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { pathViewBox as nativePathViewBox } from '@divlet/peen';
 import { sourceFrame } from '../lib/projection.js';
 import { encodeHtml, decodeHtml } from '../../../core/lib/codec.ts';
-import { writeProject, materializeProject } from '../lib/source.js';
+import { materializeProject } from '../lib/source.js';
 
 const source = (geometry, extra = {}) => ({ version: '2.21', fileToken: 'PATH-PRIVATE', children: [{ id: 'page', type: 'frame', layout: 'none', width: 300, height: 240, children: [{ id: 'vector', type: 'path', width: 180, height: 70, fill: '#123456', geometry, foreign: { keep: true }, ...extra }] }] });
 
@@ -26,7 +26,7 @@ test('native rendering derives missing viewBox only in projection, stretches to 
   const input = source('M0 0C0 100 100 100 100 0', { fillRule: 'evenodd' }), before = structuredClone(input), frame = sourceFrame(input, 'page');
   const node = Object.values(frame.document.nodes).find(n => n.metadata?.pen?.sourceId === 'vector' && !n.metadata.pen.part), part = frame.document.nodes[node.children[0]];
   assert.equal(node.attrs.viewBox, '0 0 100 75'); assert.equal(node.attrs.preserveAspectRatio, 'none'); assert.equal(part.attrs.d, before.children[0].children[0].geometry); assert.equal(part.attrs['fill-rule'], 'evenodd'); assert.equal(frame.provenance.get(part.id).readOnly, true);
-  assert.deepEqual(decodeHtml(encodeHtml(frame.document), { previous: frame.document }), frame.document); assert.deepEqual(input, before); assert.deepEqual(JSON.parse(writeProject(input)), before); assert.equal(materializeProject(input).roots.length, 1);
+  assert.deepEqual(decodeHtml(encodeHtml(frame.document), { previous: frame.document }), frame.document); assert.deepEqual(input, before); assert.equal(materializeProject(input).roots.length, 1);
 });
 
 test('explicit viewBox stays authoritative instead of being replaced by inferred geometry or display dimensions', () => {

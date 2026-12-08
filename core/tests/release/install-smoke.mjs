@@ -8,6 +8,7 @@ import { mkdtemp, mkdir, rm, readFile, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { localPeenArchive } from './local-peen.mjs';
 import { bundleBrowserModel } from '../../../scripts/browser-model.mjs';
 import { auditRendererIdentity } from '../../../plugins/tailwind/tests/identity-audit.mjs';
 
@@ -17,6 +18,7 @@ process.env.PI_DIVLET_STATE_DIR = path.join(work, 'boards');
 try {
   const registry = process.argv.includes('--registry');
   const manifestPath = process.env.DIVLET_RELEASE_MANIFEST;
+  const upstream = await localPeenArchive(root, { production: registry || Boolean(manifestPath) });
   assert.ok(!registry || manifestPath, '--registry requires DIVLET_RELEASE_MANIFEST to verify immutable bytes');
   const candidate = manifestPath ? JSON.parse(await readFile(manifestPath, 'utf8')) : null;
   const version = JSON.parse(await readFile(path.join(root, 'package.json'), 'utf8')).version;
@@ -48,7 +50,7 @@ try {
   await mkdir(path.join(target, 'landing-example'));
   await mkdir(path.join(target, 'pen-example'));
   await writeFile(path.join(target, 'package.json'), '{"name":"try","private":true,"type":"module"}');
-  execFileSync('npm', ['install', '--no-audit', '--no-fund', '--prefer-offline', '--registry=https://registry.npmjs.org/', ...(registry ? [installation(packed)] : [installation(webPacked), installation(packed)])], { cwd: target, stdio: 'pipe' });
+  execFileSync('npm', ['install', '--no-audit', '--no-fund', '--prefer-offline', '--registry=https://registry.npmjs.org/', ...(registry ? [installation(packed)] : [...upstream, installation(webPacked), installation(packed)])], { cwd: target, stdio: 'pipe' });
 
   // A real consumer selects the compiled browser binding without checkout sources or a provider bootstrap.
   const browserBundle = await bundleBrowserModel(target);

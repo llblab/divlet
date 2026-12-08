@@ -127,7 +127,7 @@ function sourceFrameView(project, rootId, { reference, includeProjectCss = true,
     const authored = item.properties, layout = item.layout;
     const p = { ...item.resolved };
     // These known Divlet CSS properties can retain the original binding instead of baking it in.
-    for (const key of ['padding', 'gap', 'cornerRadius', 'fontSize', 'lineHeight', 'fontFamily', 'fontWeight', 'fill']) {
+    for (const key of ['x', 'y', 'padding', 'gap', 'cornerRadius', 'fontSize', 'lineHeight', 'fontFamily', 'fontWeight', 'fill', 'effect']) {
       if (Object.hasOwn(authored, key)) p[key] = authored[key];
     }
     if (typeof authored.stroke === 'string' || Array.isArray(authored.stroke)) p.stroke = authored.stroke;

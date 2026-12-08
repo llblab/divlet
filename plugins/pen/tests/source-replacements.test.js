@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readProject, writeProject, materializeProject } from '../lib/source.js';
+import { readProject, materializeProject } from '../lib/source.js';
 import { sourceFrame } from '../lib/projection.js';
 
 function fixture() {
@@ -19,10 +19,9 @@ test('typed frame/text/ref replacements have their own indexed identity without 
   ]) {
     const input = fixture(); input.children[2].children[0].descendants.slot = replacement;
     const before = structuredClone(input), project = readProject(input), view = materializeProject(project, { rootIds: ['screen'] });
-    assert.ok([...view.nodes.values()].some(node => node.type === replacement.type || replacement.type === 'ref' && node.provenance.instanceId === 'new-avatar'));
-    assert.ok([...view.nodes.values()].some(node => node.provenance.sourceId === 'new-avatar' || node.provenance.instanceId === 'new-avatar'));
+    assert.ok([...view.nodes.values()].some(node => replacement.type === 'ref' ? node.type === 'frame' && node.provenance.instanceId === 'new-avatar' && node.provenance.sourceId === 'avatar' : node.type === replacement.type && node.provenance.sourceId === 'new-avatar'));
     assert.equal([...view.nodes.values()].some(node => node.provenance.sourceId === 'letter'), replacement.type === 'ref');
-    sourceFrame(project, 'screen'); assert.deepEqual(JSON.parse(writeProject(project)), before); assert.deepEqual(input, before);
+    sourceFrame(project, 'screen'); assert.deepEqual(input, before);
   }
 });
 
@@ -31,7 +30,6 @@ test('explicit child-list overrides replace a frame list whole and index/validat
   const project = readProject(input), view = materializeProject(project, { rootIds: ['screen'] });
   assert.ok(![...view.nodes.values()].some(node => node.provenance.sourceId === 'old'));
   assert.ok([...view.nodes.values()].some(node => node.provenance.instanceId === 'replacement-child')); sourceFrame(project, 'screen');
-  assert.deepEqual(JSON.parse(writeProject(project)), input);
   for (const child of [{ id: 'old', type: 'text', content: 'Duplicate' }, { id: 'replacement-child', type: 'ref', ref: 'missing' }, { id: 'replacement-child', type: 'frame', reusable: true, children: [{ id: 'cycle', type: 'ref', ref: 'replacement-child' }] }]) {
     const bad = structuredClone(input); bad.children[2].children[0].descendants.list.children = [child]; assert.throws(() => readProject(bad));
   }

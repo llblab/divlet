@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { sourceFrame } from '../lib/projection.js';
 import { encodeHtml, decodeHtml, renderFile, exportHtml } from '../../../core/lib/codec.ts';
-import { readProject, writeProject } from '../lib/source.js';
+import { readProject } from '../lib/source.js';
 
 import { fixture } from '../../../core/tests/fixtures/source-project.js';
 
@@ -13,7 +13,7 @@ test('intrinsic height hints are projection-only and distinguish omission/hug fr
     const input = { version: '2.21', variables: { height: { type: 'number', value: 400 } }, children: [{ id: 'screen', type: 'frame', width: 300, ...(height === undefined ? {} : { height }) }] }, before = structuredClone(input);
     const frame = sourceFrame(readProject(input), 'screen');
     assert.equal(frame.document.metadata.pen.intrinsicHeight, intrinsic, String(height));
-    assert.deepEqual(input, before); assert.deepEqual(JSON.parse(writeProject(input)), before);
+    assert.deepEqual(input, before);
   }
 });
 
@@ -51,7 +51,6 @@ test('source codec produces a safe round-trippable DOM projection with provenanc
   assert.match(exportHtml(doc), /data-pen-style=/, 'clean export retains native CSS anchors');
   assert.ok(!Object.values(doc.nodes).some(node => node.tag === 'use'), 'inline glyphs work inside opaque previews');
   assert.ok(frame.diagnostics.some(item => item.code === 'ICON_LIBRARY_POLICY'));
-  assert.throws(() => writeProject(frame), /projection cannot be serialized/);
   assert.deepEqual(input, before);
 });
 
@@ -64,7 +63,7 @@ test('intrinsic dimensions, disabled nodes and ambiguous opacity are explicit re
   assert.equal(frame.document.artboard.height, 800);
   for (const code of ['AUTO_VIEWPORT', 'AMBIGUOUS_OPACITY', 'DISABLED_LAYOUT_POLICY', 'PARAMETERIZED_SIZING', 'FILL_ORDER_POLICY']) assert.ok(frame.diagnostics.some(item => item.code === code), code);
   assert.deepEqual(input, before);
-  assert.equal(JSON.parse(writeProject(input)).children[1].height, 'fit_content(0)');
+  assert.equal(input.children[1].height, 'fit_content(0)');
 });
 
 test('unsupported graphics and active extension data fail without mutating a valid source', () => {

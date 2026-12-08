@@ -1,5 +1,5 @@
 // Divlet's source adapter: choose artboards, validate native presentation, and address Peen occurrences in the target projection.
-import { documentData, resolveOccurrences } from '@divlet/peen/core';
+import { resolveOccurrences } from '@divlet/peen/core';
 import { DivletError, LIMITS, PROJECTION_LIMITS, validateSettings, json } from '../../../core/plugin-model.ts';
 import { readCanvas, penFailure, penVariableValues } from './peen.js';
 import { validateDivletPresentation, validateWebProperties } from './validate.js';
@@ -8,6 +8,8 @@ const units = new Set(['', 'px', 'rem', 'em', '%', 'ms', 's', 'deg']);
 const fail = (code, message, details) => { throw new DivletError(code, message, details); };
 const record = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const hasOwn = (value, key) => value != null && Object.hasOwn(value, key);
+const admitted = new WeakSet();
+const literalFields = ['divlet', 'content', 'name', 'geometry', 'url', 'scriptUri', 'icon', 'library'];
 
 function projectSettings(source) {
   const extension = source.divlet;
@@ -30,7 +32,7 @@ function projectSettings(source) {
 }
 
 export function readProject(input) {
-  if (input?.format === 'pen') return input;
+  if (admitted.has(input)) return input;
   // The host bounds bytes before parsing. Direct consumers also get the Divlet JSON depth and value policy.
   json(input, 'PEN source', 0, true, 272);
   const { canvas: source, document, diagnostics } = readCanvas(input);
@@ -44,8 +46,7 @@ export function readProject(input) {
   };
   for (const node of source.children) visit(node);
   let pages;
-  try { pages = resolveOccurrences(document, { opaqueFields: ['divlet'], onDiagnostic: issue => {
-    if (issue.code === 'unresolved-variable') fail('INVALID_VARIABLE', issue.message, { nodeId: issue.nodeId });
+  try { pages = resolveOccurrences(document, { opaqueFields: literalFields, onDiagnostic: issue => {
     diagnostics.push({ code: issue.code.toUpperCase().replaceAll('-', '_'), message: issue.message, count: 1, nodes: issue.nodeId ? [issue.nodeId] : [] });
   } }); }
   catch (error) { throw penFailure(error); }
@@ -53,6 +54,7 @@ export function readProject(input) {
   const rootIds = new Set(roots.keys());
   const checkOccurrence = (occurrence, rawRoot, isRoot = false) => {
     const fields = occurrence.node.divlet;
+    if (occurrence.instanceId && occurrence.node.reusable !== true) fail('INVALID_REF', 'A Divlet component instance requires a reusable PEN definition.', { nodeId: occurrence.address, property: 'ref' });
     // The intake profile cannot retain per-occurrence theme-dependent live CSS variables yet.
     if (occurrence.authored.theme !== undefined) fail('UNSUPPORTED_PEN_RENDER', 'A themed PEN layer cannot retain native variable bindings in this importer.', { nodeId: occurrence.address, property: 'theme' });
     if (fields !== undefined) {
@@ -69,12 +71,9 @@ export function readProject(input) {
     const root = roots.get(rawRoot.id);
     if (root) checkOccurrence(root, rawRoot, true);
   }
-  return { format: 'pen', source, document, roots, settings, sharedNodes, diagnostics };
-}
-
-export function writeProject(input) {
-  if (input?.format === 'pen-projection') fail('INVALID_PROJECT', 'A rendering projection cannot be serialized as project source.');
-  return JSON.stringify(documentData(readProject(input).document), null, 2) + '\n';
+  const project = { format: 'pen', source, document, roots, settings, sharedNodes, diagnostics };
+  admitted.add(project);
+  return project;
 }
 
 /** Move the provider's occurrence identity into the renderer's native contribution addresses. */

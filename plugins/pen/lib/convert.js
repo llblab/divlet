@@ -5,8 +5,9 @@
  * that equal their definition plus overrides stay instances.
  */
 import postcss from 'postcss';
+import { resolveRefTarget } from '@divlet/peen/core';
 import { readProject } from './source.js';
-import { measurePenLayer, penVariableValues } from './peen.js';
+import { measurePenLayer, penVariableValues, readCanvas } from './peen.js';
 import { sourceFrame } from './projection.js';
 import { validateSettings, writeProject, expandFrame, validateDocument, decodeCss } from '../../../core/plugin-model.ts';
 
@@ -299,7 +300,9 @@ export function convertPen(input, { name, provenance } = {}) {
 
 /** A card for launcher listings, without converting: the name and root frames of a PEN source. */
 export function summarizePen(input) {
-  const project = readProject(input);
-  const roots = project.source.children;
-  return { name: typeof project.source.divlet?.name === 'string' ? project.source.divlet.name : undefined, frames: roots.length, frameNames: roots.slice(0, 4).map(root => String(root.name || root.id || '').slice(0, 512)) };
+  const { canvas, document } = readCanvas(input);
+  const roots = canvas.children;
+  // The launcher needs root labels, not expanded components. Even very large instance graphs are listed cheaply.
+  for (const root of roots) if (root.type === 'ref' && resolveRefTarget(document, root)?.reusable !== true) unsupported('The canvas root does not reference a reusable component.');
+  return { name: typeof canvas.divlet?.name === 'string' ? canvas.divlet.name : undefined, frames: roots.length, frameNames: roots.slice(0, 4).map(root => String(root.name || root.id || '').slice(0, 512)) };
 }

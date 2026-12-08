@@ -70,6 +70,40 @@ test('opening a refused conversion retains the source and shows the importer dia
   await assert.rejects(readFile(path.join(dir, 'themed.divlet')), { code: 'ENOENT' });
 });
 
+test('the byte entrypoint keeps dollar text literal and treats format markers as opaque source data', () => {
+  for (const variables of [{}, { 100: { type: 'string', value: 'Not the price' } }]) {
+    const source = { version: '2.21', format: 'pen', variables, children: [{ id: 'price', type: 'text', width: 120, height: 24, content: '$100', divlet: { metadata: { __note: '$100' } } }] };
+    const bytes = new TextEncoder().encode(JSON.stringify(source));
+    const native = JSON.parse(pen.convert(bytes, context).text), [frame] = native.frames;
+    assert.equal(pen.summarize(bytes).frames, 1);
+    assert.ok(Object.values(frame.nodes).some(node => node.type === 'text' && node.content === '$100'));
+    assert.equal(frame.nodes[frame.rootId].metadata.__note, '$100');
+  }
+});
+
+test('non-reusable definitions and invalid IDs cannot publish native output or consume a legacy source', async t => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'divlet-peen-ref-scope-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const { resolveOpenFile } = await import('@divlet/core');
+  const invalidRef = { version: '2.21', children: [
+    { id: 'base', type: 'rectangle', width: 20, height: 20 }, { id: 'copy', type: 'ref', ref: 'base' },
+  ] };
+  for (const [file, input, code] of [
+    ['plain.pen', invalidRef, 'INVALID_REF'], ['legacy.divlet', invalidRef, 'INVALID_REF'],
+    ['slash.pen', { version: '2.21', children: [{ id: 'a/b', type: 'rectangle' }] }, 'INVALID_PEN'],
+  ]) {
+    const source = path.join(dir, file), bytes = JSON.stringify(input);
+    await writeFile(source, bytes);
+    const result = await resolveOpenFile(source);
+    assert.equal(result.file, source); assert.equal(result.created, false);
+    assert.equal(result.diagnostic.code, code);
+    if (code === 'INVALID_REF') assert.deepEqual(result.diagnostic.importContext, { nodeId: 'copy', property: 'ref' });
+    assert.equal(await readFile(source, 'utf8'), bytes);
+    const unwritten = file.endsWith('.divlet') ? 'legacy.pen' : `${path.basename(file, '.pen')}.divlet`;
+    await assert.rejects(readFile(path.join(dir, unwritten)), { code: 'ENOENT' });
+  }
+});
+
 test('repeated descriptor calls do not carry BOM or truncated decoder state into another source', () => {
   const valid = sourceByteCases[0].bytes, bom = sourceByteCases.find(row => row.name === 'leading UTF-8 BOM').bytes;
   const truncated = sourceByteCases.find(row => row.name === 'truncated UTF-8/JSON').bytes;
