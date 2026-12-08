@@ -207,6 +207,23 @@ try {
   await page.keyboard.press('Enter');
   await page.waitForFunction(() => document.title === 'portable · divlet');
   assert.equal(await page.locator('#status').getAttribute('data-project'), 'portable');
+  await page.waitForFunction(() => document.querySelector('#loading')?.hidden);
+  const imported = page.locator('.artboard[data-artboard-id="peen-proof"]');
+  // A small unselected artboard may already show its snapshot by the time Open settles.
+  // Exercise that state deliberately, then select the artboard before asserting on its live DOM.
+  await page.evaluate(async () => {
+    const { selectArtboards } = await import('./lib/store.js');
+    const { setCamera } = await import('./lib/canvas.js');
+    selectArtboards([]);
+    setCamera({ x: 120, y: 120, k: 0.5 });
+  });
+  await imported.locator('img.frame-snapshot').waitFor();
+  const iframe = await imported.locator('iframe[data-document-id="peen-proof"]').elementHandle();
+  assert.equal(await iframe.evaluate(node => getComputedStyle(node).visibility), 'hidden');
+  await page.evaluate(async () => (await import('./lib/store.js')).selectArtboards(['peen-proof']));
+  await page.locator('.artboard.selected:not(.lod)[data-artboard-id="peen-proof"]').waitFor();
+  assert.ok(await iframe.evaluate(node => node === document.querySelector('iframe[data-document-id="peen-proof"]')));
+  await iframe.dispose();
   const preview = page.frameLocator('iframe[data-document-id="peen-proof"]');
   const title = preview.getByText('Imported through Peen', { exact: true });
   await title.waitFor();
