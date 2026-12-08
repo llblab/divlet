@@ -72,12 +72,31 @@ test('opening a refused conversion retains the source and shows the importer dia
 
 test('the byte entrypoint keeps dollar text literal and treats format markers as opaque source data', () => {
   for (const variables of [{}, { 100: { type: 'string', value: 'Not the price' } }]) {
-    const source = { version: '2.21', format: 'pen', variables, children: [{ id: 'price', type: 'text', width: 120, height: 24, content: '$100', divlet: { metadata: { __note: '$100' } } }] };
+    for (const html of [false, true]) {
+      const divlet = { metadata: { __note: '$100' }, ...(html && { html: { tag: 'strong', className: '' }, viewport: { width: 120, height: 24 } }) };
+      const source = { version: '2.21', format: 'pen', variables, children: [{ id: 'price', type: 'text', width: 120, height: 24, content: '$100', divlet }] };
+      const bytes = new TextEncoder().encode(JSON.stringify(source));
+      const native = JSON.parse(pen.convert(bytes, context).text), [frame] = native.frames;
+      assert.equal(pen.summarize(bytes).frames, 1);
+      assert.ok(Object.values(frame.nodes).some(node => node.type === 'text' && node.content === '$100'));
+      assert.equal(frame.nodes[frame.rootId].metadata.__note, '$100');
+      if (html) assert.equal(frame.nodes[frame.rootId].tag, 'strong');
+    }
+  }
+});
+
+test('missing visual bindings are refused before Peen’s effective values can turn into CSS defaults', () => {
+  for (const [type, property] of [['frame', 'clip'], ['rectangle', 'rotation'], ['rectangle', 'enabled'], ['text', 'width']]) {
+    const source = { version: '2.21', children: [{ id: 'screen', type: 'frame', width: 120, height: 80, children: [
+      { id: 'bound-layer', type, width: 24, height: 24, [property]: '$private-missing' },
+    ] }] };
     const bytes = new TextEncoder().encode(JSON.stringify(source));
-    const native = JSON.parse(pen.convert(bytes, context).text), [frame] = native.frames;
-    assert.equal(pen.summarize(bytes).frames, 1);
-    assert.ok(Object.values(frame.nodes).some(node => node.type === 'text' && node.content === '$100'));
-    assert.equal(frame.nodes[frame.rootId].metadata.__note, '$100');
+    assert.throws(() => pen.convert(bytes, context), error => {
+      assert.equal(error.code, 'INVALID_VARIABLE');
+      assert.deepEqual(error.details, { nodeId: 'bound-layer', causeCode: 'unresolved-variable' });
+      assert.doesNotMatch(error.message, /private-missing/);
+      return true;
+    });
   }
 });
 

@@ -1,6 +1,6 @@
 # PEN import: Peen semantics and Divlet conversion
 
-Divlet's importer uses the public `@divlet/peen` 0.3.0 API. The source and dependency pin are prepared locally; registry verification is a release gate. Peen remains independent of Divlet and has no knowledge of the `.divlet` format.
+Divlet's importer uses the public `@divlet/peen` 0.3.0 API. Release validation checks the registry archive against the dependency pin. Peen remains independent of Divlet and has no knowledge of the `.divlet` format.
 
 ## Ownership
 
@@ -10,7 +10,7 @@ Divlet's importer uses the public `@divlet/peen` 0.3.0 API. The source and depen
 | `resolveOccurrences` supplies effective fields, variable values and normalized flow/sizing. `layoutFor` + `findLayoutNode` return actual layer bounds rather than page extents. | Choose Flexbox and ordinary CSS, retain supported live bindings through custom properties, and use layer bounds for measurable native viewports. Validate and interpret only the opaque `divlet` presentation fields: tags, attributes, class strings, styles, viewport and links. |
 | `polygonPath`, `pathViewBox`, `resolveIcon`, `renderGradientPaint` and `renderMeshPaint` supply bounded geometry, glyphs and paint fragments. | Choose native SVG elements, paint order in CSS, Data URL representation, output budget, and how to represent supported border, opacity, text, images and effects. The plugin does not retain a second mesh tessellator, icon lookup or path interpreter. |
 
-Divlet owns target admission and safe filesystem publication. Opening a supported source produces a validated native sibling; an existing sibling is reused, and an unsupported conversion is diagnosed without publishing a replacement. No package or author-provided code runs as a result of reading PEN. Linked libraries and authored theme scopes remain outside the editable conversion profile. Peen's static HTML export is not used as the native model; it can flatten flow into absolute coordinates.
+Divlet owns target admission and safe filesystem publication. Opening a supported source produces a validated native sibling; an existing sibling is reused, and an unsupported conversion is diagnosed without publishing a replacement. No package or author-provided code runs as a result of reading PEN. Unresolved variable bindings are refused rather than replaced by native defaults; literal text such as `$100` is not a variable binding. Linked libraries and authored theme scopes remain outside the editable conversion profile. Peen's static HTML export is not used as the native model; it can flatten flow into absolute coordinates.
 
 ## Release evidence
 

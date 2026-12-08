@@ -47,6 +47,8 @@ export function readProject(input) {
   for (const node of source.children) visit(node);
   let pages;
   try { pages = resolveOccurrences(document, { opaqueFields: literalFields, onDiagnostic: issue => {
+    // Peen omits unresolved values in the effective tree. An omitted visual property is not a safe default.
+    if (issue.code === 'unresolved-variable') fail('INVALID_VARIABLE', 'A PEN property refers to a variable that could not be resolved.', { nodeId: issue.nodeId, causeCode: issue.code });
     diagnostics.push({ code: issue.code.toUpperCase().replaceAll('-', '_'), message: issue.message, count: 1, nodes: issue.nodeId ? [issue.nodeId] : [] });
   } }); }
   catch (error) { throw penFailure(error); }
