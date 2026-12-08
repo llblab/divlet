@@ -24,7 +24,7 @@ uses `frame_divlet`. They are the same seven operations. Current sources retain 
 them; nothing to start.
 
 **Only this skill is installed.** The skill alone registers no tools. The server is `@divlet/mcp` (its command is
-`divlet-mcp`; `divlet` is the library it depends on). After the first npm publication, any MCP host can start it over stdio:
+`divlet-mcp`; it depends on `@divlet/core`). Any MCP host can start it over stdio:
 
 ```bash
 npx -y @divlet/mcp --cwd /absolute/path/to/the/workspace
@@ -46,7 +46,7 @@ copy of that site's project kept in the page's browser storage. The same loop ap
 holds its project. Utility classes are not compiled there (use frame `css` or inline `style`), and images, fonts and other
 projects need the local server above. Tool descriptions and results there are the website's text.
 
-Pin a version in a shared repository (`@divlet/mcp@4.0.0`) so every machine runs the same board. Diagnostics go to stderr;
+Pin a version in a shared repository (`@divlet/mcp@4.1.0`) so every machine runs the same board. Diagnostics go to stderr;
 stdout is the MCP stream. If your host supports `sampling`, advertise it: a request typed in the board's Agent tab then
 arrives as `sampling/createMessage` and your answer appears in the board's conversation.
 
@@ -260,7 +260,7 @@ assume a failed save was accepted.
 ## 10. Going deeper
 
 This skill may be installed on its own, without the package beside it, so the documents are named by their public address
-(`https://github.com/llblab/divlet/blob/main/docs/<name>.md`; the npm package `divlet` ships the same files under `docs/`):
+(`https://github.com/llblab/divlet/blob/main/docs/<name>.md`; the npm package `@divlet/core` ships the same files under `docs/`):
 
 - `docs/format.md` — the exact file format.
 - `docs/site.md` — Markdown sites built on a template frame (`site.json`, `content/`, routes, slots).
