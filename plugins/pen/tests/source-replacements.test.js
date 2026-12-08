@@ -19,7 +19,7 @@ test('typed frame/text/ref replacements have their own indexed identity without 
   ]) {
     const input = fixture(); input.children[2].children[0].descendants.slot = replacement;
     const before = structuredClone(input), project = readProject(input), view = materializeProject(project, { rootIds: ['screen'] });
-    assert.equal(project.nodes.get('new-avatar').type, replacement.type);
+    assert.ok([...view.nodes.values()].some(node => node.type === replacement.type || replacement.type === 'ref' && node.provenance.instanceId === 'new-avatar'));
     assert.ok([...view.nodes.values()].some(node => node.provenance.sourceId === 'new-avatar' || node.provenance.instanceId === 'new-avatar'));
     assert.equal([...view.nodes.values()].some(node => node.provenance.sourceId === 'letter'), replacement.type === 'ref');
     sourceFrame(project, 'screen'); assert.deepEqual(JSON.parse(writeProject(project)), before); assert.deepEqual(input, before);
@@ -29,7 +29,7 @@ test('typed frame/text/ref replacements have their own indexed identity without 
 test('explicit child-list overrides replace a frame list whole and index/validate every serialized descendant', () => {
   const input = fixture(); input.children[2].children[0].descendants.list = { children: [{ id: 'replacement-child', type: 'ref', ref: 'avatar' }] };
   const project = readProject(input), view = materializeProject(project, { rootIds: ['screen'] });
-  assert.ok(project.nodes.has('replacement-child')); assert.ok(![...view.nodes.values()].some(node => node.provenance.sourceId === 'old'));
+  assert.ok(![...view.nodes.values()].some(node => node.provenance.sourceId === 'old'));
   assert.ok([...view.nodes.values()].some(node => node.provenance.instanceId === 'replacement-child')); sourceFrame(project, 'screen');
   assert.deepEqual(JSON.parse(writeProject(project)), input);
   for (const child of [{ id: 'old', type: 'text', content: 'Duplicate' }, { id: 'replacement-child', type: 'ref', ref: 'missing' }, { id: 'replacement-child', type: 'frame', reusable: true, children: [{ id: 'cycle', type: 'ref', ref: 'replacement-child' }] }]) {
@@ -39,11 +39,11 @@ test('explicit child-list overrides replace a frame list whole and index/validat
 
 test('structural ambiguity and stale descendant scopes still refuse instead of silently remapping identity', () => {
   const input = fixture(); input.children[2].children[0].descendants.slot = { id: 'partial-id-only' };
-  assert.throws(() => materializeProject(input), { code: 'UNSUPPORTED_PEN_OVERRIDE' });
+  assert.throws(() => materializeProject(input), { code: 'INVALID_PEN', details: { causeCode: 'invalid-override', nodeId: 'instance/slot' } });
   const next = fixture();
   next.children.push({ id: 'wrapper', type: 'frame', reusable: true, layout: 'vertical', children: [{ id: 'nested', type: 'ref', ref: 'component', descendants: { slot: { id: 'replaced', type: 'frame', layout: 'vertical', children: [] } } }] });
   next.children[2].children[0].ref = 'wrapper'; next.children[2].children[0].descendants['nested/slot/letter'] = { content: 'Retired ref scope' };
-  assert.throws(() => materializeProject(next), { code: 'UNSUPPORTED_OVERRIDE_CONFLICT' });
+  assert.throws(() => materializeProject(next), { code: 'INVALID_PEN' });
   const invalid = fixture(); invalid.children[2].children[0].descendants = { list: { children: [] }, old: { content: 'Retired target' } };
-  assert.throws(() => materializeProject(invalid), { code: 'UNSUPPORTED_OVERRIDE_CONFLICT' });
+  assert.throws(() => materializeProject(invalid), { code: 'INVALID_PEN', details: { causeCode: 'invalid-override', nodeId: 'instance/old' } });
 });

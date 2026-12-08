@@ -6,7 +6,7 @@
  */
 import postcss from 'postcss';
 import { readProject } from './source.js';
-import { measurePenLayer, penVariableValues, readCanvas } from './peen.js';
+import { measurePenLayer, penVariableValues } from './peen.js';
 import { sourceFrame } from './projection.js';
 import { validateSettings, writeProject, expandFrame, validateDocument, decodeCss } from '../../../core/plugin-model.ts';
 
@@ -246,8 +246,8 @@ function variableReferences(variables, tokens) {
  * `provenance` is stored under the project's `metadata.import`.
  */
 export function convertPen(input, { name, provenance } = {}) {
-  const { canvas, document, diagnostics } = readCanvas(input);
-  const project = readProject(canvas);
+  const project = readProject(input);
+  const { document } = project;
   const tokens = colorTokens(project.source.variables, project.settings.tokens, project.source.divlet?.theme);
   const taken = new Set(), shared = new Set(), converted = [];
   const reference = variableReferences(project.source.variables, tokens);
@@ -289,7 +289,7 @@ export function convertPen(input, { name, provenance } = {}) {
     warning.count += added;
     warning.nodes = [...new Set([...warning.nodes, ...nodes.map(node => node.slice(0, 96))])].slice(0, 4);
   };
-  for (const warning of [...diagnostics, ...project.diagnostics]) collect(warning);
+  for (const warning of project.diagnostics) collect(warning);
   for (const projection of projections) for (const warning of projection.diagnostics) collect(warning, true);
   const importWarnings = [...warnings.values()];
   if (unlisted) importWarnings.push({ code: 'PEN_WARNINGS_TRUNCATED', message: 'Additional import warnings were omitted.', count: unlisted, nodes: [] });
@@ -299,7 +299,7 @@ export function convertPen(input, { name, provenance } = {}) {
 
 /** A card for launcher listings, without converting: the name and root frames of a PEN source. */
 export function summarizePen(input) {
-  const project = readProject(readCanvas(input).canvas);
+  const project = readProject(input);
   const roots = project.source.children;
   return { name: typeof project.source.divlet?.name === 'string' ? project.source.divlet.name : undefined, frames: roots.length, frameNames: roots.slice(0, 4).map(root => String(root.name || root.id || '').slice(0, 512)) };
 }

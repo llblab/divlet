@@ -109,10 +109,6 @@ Complete the remaining migration under `strict` + `erasableSyntaxOnly`, preservi
 
 - [ ] **MCP REGISTRY — Finish scoping the board registry to its user.** Reads now ignore (and never delete) a registry file owned by another uid, so a shared home or a shared `PI_DIVLET_STATE_DIR` can no longer hand this process another account's board URL and token. Still open: the registry *directory* itself is not checked (another account that owns it could still replace entries it also owns, which the reader now rejects, but could make writes fail), and a per-uid socket would remove the shared-directory question entirely. Deliberately deferred: single-user local machines remain the supported case.
 
-## P1 — plugin integration
-
-- [ ] **PEN-INTERPRETER — Remove generic PEN interpretation from the importer.** Follow the [ownership audit and probes](docs/pen-import-boundary.md). Replace instance, variable, layout and presentation interpretation with public Peen semantics; remove the corresponding projection/validation branches and test the result against independent Peen output and native editing. Do not retain local interpretation as a compatibility fallback. Reuse existing Peen bounds and variable APIs. The first release-blocking witnesses are the previously imported two-color mesh and rounded polygon: require compatible public Peen rendering for both, or explicit approval to refuse them. Continue with the occurrence/layout evidence in the audit; do not infer fidelity from a parser upgrade.
-
 ## Gated
 
 - [ ] **DIVLET 4.0.0 — Release after the Peen 0.3.0 cutover.** Require the published Peen version and the [Peen-only import evidence](docs/pen-import-boundary.md), then align and validate all five Divlet packages. Verify the matching GitHub Release, all five npm packages and clean registry installation before claiming publication. See [npm publication](docs/publishing.md).

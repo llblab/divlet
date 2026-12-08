@@ -21,14 +21,18 @@ export function measurePenLayer(document, id) {
   return undefined;
 }
 
+export function penFailure(error) {
+  if (!(error instanceof PenError)) return error;
+  const code = error.code === 'layout-limit' || error.code === 'document-limit' || error.code === 'mesh-limit' ? 'TOO_LARGE'
+    : error.code.startsWith('unsupported-') ? 'UNSUPPORTED_PEN_RENDER' : 'INVALID_PEN';
+  return new DivletError(code, error.message, { causeCode: error.code, nodeId: error.nodeId });
+}
+
 export function readCanvas(input) {
   if (typeof input?.version !== 'string' || !input.version) throw new DivletError('INVALID_PROJECT', 'A PEN source needs an explicit format version.');
   let document;
   try { document = parseDocument(input); }
-  catch (error) {
-    if (!(error instanceof PenError)) throw error;
-    throw new DivletError(error.code === 'document-limit' ? 'TOO_LARGE' : 'INVALID_PEN', error.message, { causeCode: error.code, nodeId: error.nodeId });
-  }
+  catch (error) { throw penFailure(error); }
   // Peen may generate IDs for drafts. Import needs stable IDs for component and override addresses.
   const pending = [...input.children];
   while (pending.length) {
@@ -52,6 +56,6 @@ export function readCanvas(input) {
     if (children.length + page.children.length > SOURCE_LIMITS.roots) throw new DivletError('TOO_LARGE', `A project can hold at most ${SOURCE_LIMITS.roots} artboards.`);
     children.push(...page.children);
   }
-  const { __flatCanvas, ...canvas } = document;
-  return { canvas: { ...canvas, children }, document, diagnostics };
+  const { version, variables, divlet } = document;
+  return { canvas: { version, variables, divlet, children }, document, diagnostics };
 }

@@ -7,7 +7,6 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { chromium } from 'playwright';
 import importer from '../index.js';
-import { readCanvas } from '../lib/peen.js';
 import { sourceFrame } from '../lib/projection.js';
 import { readProject as readSource } from '../lib/source.js';
 import { readProject } from '../../../core/lib/project.ts';
@@ -47,8 +46,8 @@ try {
 
   for (const file of files) {
     const bytes = await fs.readFile(file);
-    const { canvas: source } = readCanvas(JSON.parse(bytes.toString('utf8')));
-    const roots = readSource(source).source.children.slice(0, limit);
+    const source = readSource(JSON.parse(bytes.toString('utf8')));
+    const roots = source.source.children.slice(0, limit);
     const { text } = importer.convert(bytes, { name: path.basename(file, '.pen') });
     const { settings, frames } = readProject(JSON.parse(text));
     const lookup = new Map(frames.map(frame => [frame.id, frame]));

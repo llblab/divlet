@@ -1,37 +1,22 @@
 import { createHash } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
-import { readFileSync } from 'node:fs';
-import iconNodes from 'lucide-static/icon-nodes.json' with { type: 'json' };
 import { parseFragment } from 'parse5';
 import postcss from 'postcss';
+import { iconLicense, meshWorkBudget, pathViewBox, polygonPath, renderGradientPaint, renderMeshPaint, resolveIcon } from '@divlet/peen';
 import { validateDocument, DivletError, PROJECTION_LIMITS } from '../../../core/plugin-model.ts';
 import { validateWebProperties } from './validate.js';
 import { readProject, materializeProject } from './source.js';
-import { penVariableValues } from './peen.js';
-import { nativeGradientImage } from './pen-paint.js';
-import { nativePathViewBox } from './pen-path.js';
-import { nativePolygonPath } from './pen-polygon.js';
-import { nativeMeshImage } from './pen-mesh.js';
+import { penFailure, penVariableValues } from './peen.js';
 
-const ICON_ROOT = new URL('./', import.meta.resolve('lucide-static/package.json'));
-const ICON_LICENSE = await readFile(new URL('LICENSE', ICON_ROOT), 'utf8');
-const ICON_ALIASES = new Map();
-
-function iconShapes(name) {
-  if (Object.hasOwn(iconNodes, name)) return iconNodes[name];
-  if (typeof name !== 'string' || name.length > 128 || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(name)) return null;
-  if (!ICON_ALIASES.has(name)) {
-    let svg;
-    try { svg = readFileSync(new URL(`icons/${name}.svg`, ICON_ROOT), 'utf8'); }
-    catch (cause) { if (cause.code === 'ENOENT') return null; throw cause; }
-    const root = parseFragment(svg).childNodes.find(node => node.tagName === 'svg');
-    const shapes = root?.childNodes.filter(node => node.tagName);
-    ICON_ALIASES.set(name, shapes?.every(node => !node.childNodes?.some(child => child.tagName)) ? shapes.map(node => [node.tagName, Object.fromEntries(node.attrs.map(attr => [attr.name, attr.value]))]) : null);
-  }
-  return ICON_ALIASES.get(name);
+function presentation(run) {
+  try { return run(); }
+  catch (error) { throw penFailure(error); }
 }
 
-const ID = /^[A-Za-z][A-Za-z0-9_.:-]{0,95}$/;
+function glyphNodes(icon) {
+  const elements = parseFragment(`<svg>${icon.body}</svg>`).childNodes[0]?.childNodes ?? [];
+  if (!elements.length || elements.some(node => !node.tagName || node.childNodes?.length)) error('Unsupported SVG glyph structure.', undefined, 'UNSUPPORTED_PEN_RENDER');
+  return elements;
+}
 
 function error(message, details, code = 'INVALID_HTML') {
   throw new DivletError(code, message, details);
@@ -40,7 +25,7 @@ function error(message, details, code = 'INVALID_HTML') {
 
 /** Build an ephemeral DOM document for the existing codecs; never write this projection as PEN source. */
 export function sourceFrame(input, rootId, options = {}) {
-  const project = readProject(typeof input?.version === 'string' ? input : input?.format === 'pen' ? input.source : input);
+  const project = readProject(input);
   if (project.format !== 'pen') error('sourceFrame requires a PEN source.', undefined, 'UNSUPPORTED_PEN_RENDER');
   return sourceFrameView(project, rootId, options);
 }
@@ -107,7 +92,7 @@ function sourceFrameView(project, rootId, { reference, includeProjectCss = true,
   const nodes = {};
   const provenance = new Map();
   const styles = new Map();
-  const meshBudget = { pixels: 0, triangles: 0, samples: 0 };
+  const meshBudget = meshWorkBudget();
   let icons = false, renderedNodes = 0;
   const add = (node, origin) => {
     if (++renderedNodes > PROJECTION_LIMITS.nodes) error('Native DOM projection exceeds its node budget.', undefined, 'TOO_LARGE');
@@ -125,19 +110,28 @@ function sourceFrameView(project, rootId, { reference, includeProjectCss = true,
     }
     return styles.get(raw).key;
   };
-  const dimension = (style, key, value, parentFlow, isRoot) => {
-    if (value === undefined) return;
-    if (typeof value === 'number' || typeof value === 'string' && value.startsWith('$')) { style[key] = px(value); return; }
-    const mode = /^(fill_container|fit_content)(?:\([^)]*\))?$/.exec(value)?.[1];
-    if (mode === 'fit_content') { style[key] = 'auto'; return; }
-    if (mode !== 'fill_container') error(`Unsupported PEN sizing mode: ${value}`, undefined, 'UNSUPPORTED_PEN_RENDER');
+  const dimension = (style, key, value, intent, parentFlow, isRoot, id) => {
+    if (intent.mode === 'fixed') { style[key] = live(value, 'number', 'px') ?? `${intent.value}px`; return; }
+    if ('fallback' in intent && intent.fallback !== undefined) warn('PARAMETERIZED_SIZING', 'Peen measured the fallback; CSS uses the editable flow sizing strategy.', id);
+    if (intent.mode === 'fit') { style[key] = 'auto'; return; }
+    if (intent.mode !== 'fill') {
+      if (value !== undefined) error('Unsupported sizing for a native layout.', { nodeId: id }, 'UNSUPPORTED_PEN_RENDER');
+      return;
+    }
     const main = key === 'width' && parentFlow === 'row' || key === 'height' && parentFlow === 'column';
     if (main && !isRoot) { style.flex = '1 1 0px'; style[key] = '0px'; }
     else { style[key] = '100%'; style['align-self'] = 'stretch'; }
   };
   const render = (item, parentFlow = null, isRoot = false) => {
     const id = idOf(item);
-    const p = item.properties;
+    const authored = item.properties, layout = item.layout;
+    const p = { ...item.resolved };
+    // These known Divlet CSS properties can retain the original binding instead of baking it in.
+    for (const key of ['padding', 'gap', 'cornerRadius', 'fontSize', 'lineHeight', 'fontFamily', 'fontWeight', 'fill']) {
+      if (Object.hasOwn(authored, key)) p[key] = authored[key];
+    }
+    if (typeof authored.stroke === 'string' || Array.isArray(authored.stroke)) p.stroke = authored.stroke;
+    if (authored.strokeWidth !== undefined) p.strokeWidth = authored.strokeWidth;
     const bundle = p.divlet?.html && typeof p.divlet.html === 'object' ? p.divlet.html : null;
     const origin = { ...item.provenance, key: item.key, nodeType: item.type, presentation: bundle ? 'html' : 'native', htmlScope: view.sharedNodes.has(item.provenance.instancePath[0] ?? item.provenance.sourceId) ? 'shared' : 'local' };
     const web = p.divlet ? validateWebProperties(p.divlet) : {};
@@ -160,16 +154,19 @@ function sourceFrameView(project, rootId, { reference, includeProjectCss = true,
     let children = [];
     let flow = null;
     if (item.type === 'frame') {
-      if (p.layout === undefined || p.layout === 'horizontal') {
-        flow = 'row';
-        warn('DEFAULT_ROW_POLICY', 'Frames without layout use horizontal flow; this profile assumption needs reference rendering.', item.provenance.sourceId);
-      } else if (p.layout === 'vertical') flow = 'column';
-      else if (p.layout !== 'none') error(`Unsupported PEN layout: ${p.layout}`, undefined, 'UNSUPPORTED_PEN_RENDER');
+      if (p.layout !== undefined && !['horizontal', 'vertical', 'none'].includes(p.layout)) error('Unsupported PEN layout for native conversion.', undefined, 'UNSUPPORTED_PEN_RENDER');
+      flow = layout.flow === 'horizontal' ? 'row' : layout.flow === 'vertical' ? 'column' : null;
       style.position = 'relative';
       if (flow) { style.display = 'flex'; style['flex-direction'] = flow; }
-      if (p.gap !== undefined) style.gap = px(p.gap);
-      if (p.padding !== undefined) style.padding = box(p.padding, item.provenance.sourceId);
-      const align = { center: 'center', end: 'flex-end', start: 'flex-start', space_between: 'space-between' };
+      if (flow && p.gap !== undefined) style.gap = live(p.gap, 'number', 'px') ?? `${layout.gap}px`;
+      if (flow && p.padding !== undefined) {
+        const original = Array.isArray(p.padding) ? p.padding : [p.padding];
+        if (![1, 2, 4].includes(original.length)) error('Unsupported padding profile.', { nodeId: item.provenance.sourceId }, 'UNSUPPORTED_PEN_RENDER');
+        const indices = original.length === 4 ? [0, 1, 2, 3] : original.length === 2 ? [0, 1, 0, 1] : [0, 0, 0, 0];
+        const values = ['top', 'right', 'bottom', 'left'].map((side, index) => live(original[indices[index]], 'number', 'px') ?? `${layout.padding[side]}px`);
+        style.padding = values.every(value => value === values[0]) ? values[0] : values[0] === values[2] && values[1] === values[3] ? values.slice(0, 2).join(' ') : values.join(' ');
+      }
+      const align = { center: 'center', end: 'flex-end', start: 'flex-start', space_between: 'space-between', space_around: 'space-around' };
       if (p.alignItems !== undefined) { if (!Object.hasOwn(align, p.alignItems)) error('Unsupported PEN alignItems.', undefined, 'UNSUPPORTED_PEN_RENDER'); style['align-items'] = align[p.alignItems]; }
       if (p.justifyContent !== undefined) { if (!Object.hasOwn(align, p.justifyContent)) error('Unsupported PEN justifyContent.', undefined, 'UNSUPPORTED_PEN_RENDER'); style['justify-content'] = align[p.justifyContent]; }
       if (p.clip) style.overflow = 'hidden';
@@ -180,24 +177,26 @@ function sourceFrameView(project, rootId, { reference, includeProjectCss = true,
     } else if (['icon', 'path', 'polygon'].includes(item.type)) {
       tag = 'svg'; attrs.xmlns = 'http://www.w3.org/2000/svg';
       if (item.type === 'icon') {
-        const shapes = p.library === 'lucide' ? iconShapes(p.icon) : null;
-        if (!shapes) error('Unsupported or unavailable PEN icon.', undefined, 'UNSUPPORTED_PEN_RENDER');
+        const icon = resolveIcon(p);
+        if (!icon) error('Unsupported or unavailable PEN icon.', undefined, 'UNSUPPORTED_PEN_RENDER');
         icons = true;
-        Object.assign(attrs, { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', role: 'img', 'aria-label': p.name || p.icon });
-        children = shapes.map(([shape, shapeAttrs], index) => add({ id: `${id}-glyph${index}`, type: 'element', tag: shape, attrs: shapeAttrs, children: [], metadata: {} }, { ...origin, part: 'glyph', readOnly: true }));
+        Object.assign(attrs, { viewBox: `0 0 ${icon.width} ${icon.height}`, role: 'img', 'aria-label': p.name || p.icon });
+        children = glyphNodes(icon).map((shape, index) => add({
+          id: `${id}-glyph${index}`, type: 'element', tag: shape.tagName, attrs: Object.fromEntries(shape.attrs.map(attr => [attr.name, attr.value])), children: [], metadata: {},
+        }, { ...origin, part: 'glyph', readOnly: true }));
       } else if (item.type === 'polygon') {
         if (p.rotation !== undefined && number(p.rotation) !== 0 || ['flipX', 'flipY'].some(key => p[key] !== undefined && scalar(p[key], 'boolean')) || p.effect && p.effect.enabled !== false && p.effect.type !== 'blur') error('Polygon transforms/effects require a separately admitted geometry policy.', undefined, 'UNSUPPORTED_PEN_RENDER');
         if (p.effect && p.effect.enabled !== undefined && typeof p.effect.enabled !== 'boolean' || p.opacity !== undefined && (number(p.opacity) < 0 || number(p.opacity) > 1)) error('Unsupported polygon visibility/opacity context.', undefined, 'UNSUPPORTED_PEN_RENDER');
         const paints = Array.isArray(p.fill) ? p.fill : [p.fill];
         if (paints.some(fill => Array.isArray(fill) || fill && typeof fill === 'object' && fill.enabled !== false && (fill.blendMode !== undefined && fill.blendMode !== 'normal' || fill.enabled !== undefined && typeof fill.enabled !== 'boolean'))) error('Unsupported polygon paint enable/compositing context.', undefined, 'UNSUPPORTED_PEN_RENDER');
         const width = number(p.width), height = number(p.height);
-        const geometry = nativePolygonPath(width, height, p.polygonCount === undefined ? 3 : number(p.polygonCount), p.cornerRadius === undefined ? 0 : number(p.cornerRadius));
+        const geometry = presentation(() => polygonPath(width, height, p.polygonCount, item.resolved.cornerRadius));
         Object.assign(attrs, { viewBox: `0 0 ${width} ${height}`, preserveAspectRatio: 'none' });
         style.color = 'transparent';
         children.push(add({ id: `${id}-path`, type: 'element', tag: 'path', attrs: { d: geometry, fill: 'currentColor' }, children: [], metadata: {} }, { ...origin, part: 'geometry', readOnly: true }));
         warn('POLYGON_GEOMETRY_POLICY', 'Divlet uses top-first clockwise bbox vertices and locally clamped circular fillets; exact Pencil parity is unverified.', item.provenance.sourceId);
       } else {
-        attrs.viewBox = nativePathViewBox(p.geometry, p.viewBox).join(' ');
+        attrs.viewBox = presentation(() => pathViewBox(p.geometry, p.viewBox)).join(' ');
         attrs.preserveAspectRatio = 'none';
         if (p.fillRule !== undefined && !['nonzero', 'evenodd'].includes(p.fillRule)) error('Unsupported PEN path fill rule.', undefined, 'UNSUPPORTED_PEN_RENDER');
         children.push(add({ id: `${id}-path`, type: 'element', tag: 'path', attrs: { d: p.geometry, fill: 'currentColor', ...(p.fillRule === undefined ? {} : { 'fill-rule': p.fillRule }) }, children: [], metadata: {} }, { ...origin, part: 'geometry', readOnly: true }));
@@ -208,16 +207,20 @@ function sourceFrameView(project, rootId, { reference, includeProjectCss = true,
     } else if (item.type !== 'rectangle') error(`Unsupported PEN node type: ${item.type}`, undefined, 'UNSUPPORTED_PEN_RENDER');
     if (p.layoutPosition !== undefined && p.layoutPosition !== 'absolute') error('Unsupported PEN layout position.', undefined, 'UNSUPPORTED_PEN_RENDER');
     if (p.textGrowth !== undefined && p.textGrowth !== 'fixed-width') error('Unsupported PEN text growth.', undefined, 'UNSUPPORTED_PEN_RENDER');
-    dimension(style, 'width', p.width, parentFlow, isRoot);
-    dimension(style, 'height', p.height, parentFlow, isRoot);
-    if (!isRoot && (parentFlow === 'none' || p.layoutPosition === 'absolute')) {
+    dimension(style, 'width', authored.width, layout.width, parentFlow, isRoot, item.provenance.sourceId);
+    dimension(style, 'height', authored.height, layout.height, parentFlow, isRoot, item.provenance.sourceId);
+    if (!isRoot && (parentFlow === 'none' || layout.absolute)) {
       style.position = 'absolute';
       if (p.x !== undefined) style.left = px(p.x);
       if (p.y !== undefined) style.top = px(p.y);
     }
     if (p.cornerRadius !== undefined && !['ellipse', 'polygon'].includes(item.type)) style['border-radius'] = box(p.cornerRadius, item.provenance.sourceId);
     if (p.enabled === false) { style.display = 'none'; warn('DISABLED_LAYOUT_POLICY', 'Disabled nodes are omitted from layout; source values are retained.', item.provenance.sourceId); }
-    if (p.opacity !== undefined) { const value = number(p.opacity); if (value >= 0 && value <= 1) style.opacity = String(value); }
+    if (p.opacity !== undefined) {
+      const value = number(p.opacity);
+      if (value >= 0 && value <= 1) style.opacity = String(value);
+      else warn('AMBIGUOUS_OPACITY', 'Opacity outside 0–1 cannot be represented without changing the authored value.', item.provenance.sourceId);
+    }
     if (p.fontSize !== undefined) style['font-size'] = px(p.fontSize);
     if (p.fontWeight !== undefined) style['font-weight'] = live(p.fontWeight, 'string', '') ?? String(scalar(p.fontWeight, 'string'));
     if (p.lineHeight !== undefined) style['line-height'] = live(p.lineHeight, 'number', '') ?? String(number(p.lineHeight));
@@ -233,6 +236,8 @@ function sourceFrameView(project, rootId, { reference, includeProjectCss = true,
       if (['text', 'icon', 'path', 'polygon'].includes(item.type)) {
         style.color = solidPaint(p.fill) ?? 'transparent';
       } else {
+        const resolvedPaints = Array.isArray(item.resolved.fill) ? item.resolved.fill : [item.resolved.fill];
+        const paints = new Map((Array.isArray(p.fill) ? p.fill : [p.fill]).map((fill, index) => [fill, resolvedPaints[index]]));
         const fills = (Array.isArray(p.fill) ? p.fill : [p.fill]).filter(fill => !(fill && typeof fill === 'object' && fill.enabled === false)).map(fill => {
           if (!fill || typeof fill !== 'object' || fill.type !== 'color') return fill;
           return solidPaint(fill);
@@ -241,13 +246,17 @@ function sourceFrameView(project, rootId, { reference, includeProjectCss = true,
         for (const fill of fills) {
           if (fill && typeof fill === 'object') {
             if (fill.type === 'gradient') {
-              const image = nativeGradientImage(fill, { number, color: literalColor, boolean: value => scalar(value, 'boolean') });
-              if (image) { layers.push(image); sizes.push('100% 100%'); origins.push('border-box'); }
+              const image = presentation(() => renderGradientPaint(paints.get(fill)));
+              if (image) { layers.push(`url("data:image/svg+xml,${encodeURIComponent(image)}")`); sizes.push('100% 100%'); origins.push('border-box'); }
               continue;
             }
             if (fill.type === 'mesh_gradient') {
-              const image = nativeMeshImage(fill, { number, color: literalColor, boolean: value => scalar(value, 'boolean'), budget: meshBudget });
-              if (image) { layers.push(image); sizes.push('100% 100%'); origins.push('border-box'); warn('MESH_RENDER_POLICY', 'Divlet uses neighbor-derived handles, tessellated Coons patches and a 128px premultiplied-sRGB PNG; exact Pencil parity is unverified.', item.provenance.sourceId); }
+              const image = presentation(() => renderMeshPaint(paints.get(fill), { budget: meshBudget }));
+              if (image) {
+                const url = `url("data:image/png;base64,${Buffer.from(image.bytes).toString('base64')}")`;
+                if (url.length > 16000) error('Mesh image exceeds the native declaration budget.', { nodeId: item.provenance.sourceId }, 'UNSUPPORTED_PEN_RENDER');
+                layers.push(url); sizes.push('100% 100%'); origins.push('border-box');
+              }
               continue;
             }
             if (fill.type !== 'image' || typeof fill.url !== 'string' || /[\u0000-\u001f\\]/.test(fill.url) || fill.mode && fill.mode !== 'cover') error('Unsupported PEN image fill.', undefined, 'UNSUPPORTED_PEN_RENDER');
@@ -319,26 +328,9 @@ function sourceFrameView(project, rootId, { reference, includeProjectCss = true,
     warn('AUTO_VIEWPORT', 'No supported intrinsic layer bounds were available; a temporary viewport is used.', rootId);
     return fallback;
   };
-  if (icons) warn('ICON_LIBRARY_POLICY', 'Lucide 1.67.0 with stroke width 2 is used; the PEN document does not pin an icon-library version.', rootId);
+  if (icons) warn('ICON_LIBRARY_POLICY', 'Peen supplies the packaged Lucide glyph; the PEN document does not pin a library version.', rootId);
   const name = String(root.properties.name || rootId).slice(0, 512);
-  const css = `${icons ? `/*! Lucide 1.67.0 (ISC/MIT)\n${ICON_LICENSE.replaceAll('*/', '* /')}*/\n` : ''}html,body{margin:0;padding:0;font-family:system-ui,sans-serif}*{box-sizing:border-box}\n${[...styles.values()].map(({ key, declarations }) => `[data-pen-style="${key}"]{${declarations}}`).join('\n')}\n${includeProjectCss ? settings.css : ''}`;
-  const document = validateDocument({ schemaVersion: 1, id: `pen-${digest(rootId)}`, name, version: 1, rootId: rootIdView, artboard: { x: rawRoot.x === undefined ? 0 : number(rawRoot.x), y: rawRoot.y === undefined ? 0 : number(rawRoot.y), width: viewport('width', 1280), height: viewport('height', 800) }, nodes, tokens: settings.tokens, css, metadata: { ...root.properties.divlet?.metadata, pen: { rootId, projection: true, presentation: htmlRoot ? 'html' : 'native', ...(htmlRoot ? { viewport: { width: rawRoot.divlet.viewport.width, height: rawRoot.divlet.viewport.height }, viewportEditable: ['frame', 'text', 'rectangle'].includes(rawRoot.type) && !!rawRoot.divlet?.html } : {}), intrinsicHeight: htmlRoot ? rawRoot.divlet.viewport.height === 'content' : root.type === 'frame' && (root.properties.height === undefined || typeof root.properties.height === 'string' && /^fit_content(?:\([^)]*\))?$/.test(root.properties.height)) } } }, { limits: PROJECTION_LIMITS });
+  const css = `${icons ? `/*! ${iconLicense().replaceAll('*/', '* /')}*/\n` : ''}html,body{margin:0;padding:0;font-family:system-ui,sans-serif}*{box-sizing:border-box}\n${[...styles.values()].map(({ key, declarations }) => `[data-pen-style="${key}"]{${declarations}}`).join('\n')}\n${includeProjectCss ? settings.css : ''}`;
+  const document = validateDocument({ schemaVersion: 1, id: `pen-${digest(rootId)}`, name, version: 1, rootId: rootIdView, artboard: { x: rawRoot.x === undefined ? 0 : number(rawRoot.x), y: rawRoot.y === undefined ? 0 : number(rawRoot.y), width: viewport('width', 1280), height: viewport('height', 800) }, nodes, tokens: settings.tokens, css, metadata: { ...root.properties.divlet?.metadata, pen: { rootId, projection: true, presentation: htmlRoot ? 'html' : 'native', ...(htmlRoot ? { viewport: { width: rawRoot.divlet.viewport.width, height: rawRoot.divlet.viewport.height }, viewportEditable: ['frame', 'text', 'rectangle'].includes(rawRoot.type) && !!rawRoot.divlet?.html } : {}), intrinsicHeight: htmlRoot ? rawRoot.divlet.viewport.height === 'content' : root.type === 'frame' && ['auto', 'fit'].includes(root.layout.height.mode) } } }, { limits: PROJECTION_LIMITS });
   return { format: 'pen-projection', document, provenance, diagnostics };
 }
-
-
-
-
-
-
-
-
-
-
-
-
-function attr(node, name) {
-  return node.attrs?.find(item => item.name === name)?.value;
-}
-
-

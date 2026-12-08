@@ -1,7 +1,7 @@
 export function fixture(width = 390) {
   return { version: '2.21', fileToken: 'DO-NOT-EMIT', variables: { ink: { type: 'color', value: '#123456' }, line: { type: 'number', value: 1.5 }, family: { type: 'string', value: 'Inter' } }, divlet: { schemaVersion: 1, theme: { '--color-brand': '$ink' } }, children: [
     { id: 'definition', type: 'frame', reusable: true, width: 100, height: 32, children: [{ id: 'label', type: 'text', content: 'Default', fontSize: 16, lineHeight: '$line', fontFamily: '$family' }] },
-    { id: '7 / screen', type: 'frame', name: 'PEN preview', x: 9000, y: 1200, width, height: 480, layout: 'vertical', padding: 16, gap: 12, children: [
+    { id: '7 screen', type: 'frame', name: 'PEN preview', x: 9000, y: 1200, width, height: 480, layout: 'vertical', padding: 16, gap: 12, children: [
       { id: 'row', type: 'frame', width: 'fill_container', height: 32, gap: 12, children: [
         { id: 'fixed', type: 'rectangle', width: 64, height: 32, fill: '#cccccc' },
         { id: 'grow', type: 'text', width: 'fill_container(150)', content: 'Growing title', fill: '$ink', fontSize: 16 },

@@ -23,7 +23,7 @@ test('source codec produces a safe round-trippable DOM projection with provenanc
   input.variables.viewportWidth = { type: 'number', value: 390 };
   input.children[1].x = '$canvasX'; input.children[1].width = '$viewportWidth';
   const before = structuredClone(input);
-  const frame = sourceFrame(readProject(input), '7 / screen');
+  const frame = sourceFrame(readProject(input), '7 screen');
   const doc = frame.document;
   assert.match(doc.id, /^pen-[a-f0-9]+$/);
   assert.equal(doc.artboard.x, 9000);
@@ -78,7 +78,7 @@ test('unsupported graphics and active extension data fail without mutating a val
   ]) {
     const input = fixture(); mutate(input);
     const before = structuredClone(input);
-    assert.throws(() => sourceFrame(input, '7 / screen'));
+    assert.throws(() => sourceFrame(input, '7 screen'));
     assert.deepEqual(input, before);
   }
 });

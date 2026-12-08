@@ -176,10 +176,8 @@
     "yaml": "^2.9.1"
   },
   "optionalDependencies": {
-    "@divlet/peen": "0.2.1",
+    "@divlet/peen": "0.3.0",
     "@tailwindcss/node": "^4.1.0",
-    "lucide-static": "1.67.0",
-    "svg-pathdata": "8.0.0",
     "tailwindcss": "^4.1.0"
   },
   "peerDependencies": {

@@ -1,7 +1,7 @@
 // Reproduce release boundary cases against the installed public Peen API and the Divlet importer independently.
 import assert from 'node:assert/strict';
 import { Session } from '@divlet/peen';
-import { parseDocument, expandNode, layoutDocument, layoutEntries, resourceReferences, resolvePath, resolveVariables, variableValue } from '@divlet/peen/core';
+import { parseDocument, expandNode, layoutDocument, layoutEntries, resourceReferences, resolveOccurrences, resolvePath, resolveVariables, variableValue } from '@divlet/peen/core';
 import importer from '../index.js';
 import { flatMesh } from '../../../core/tests/fixtures/native-mesh.js';
 
@@ -23,6 +23,10 @@ assert.deepEqual(resourceReferences(doc), [{ kind: 'image', source: 'asset.png',
 assert.equal(variableValue(doc, 'ink'), '#123456');
 assert.equal(resolveVariables(doc, asset).divlet.attrs.title, '#123456', 'blind resolution would modify an opaque Divlet attribute');
 assert.equal(input.children[0].children[2].divlet.attrs.title, '$ink');
+const [sourcePage] = resolveOccurrences(doc, { opaqueFields: ['divlet'] });
+assert.equal(sourcePage.children[1].children[0].authoredAddress, 'instance/label');
+assert.equal(sourcePage.children[1].children[0].address, 'instance/replacement');
+assert.equal(sourcePage.children[2].node.divlet.attrs.title, '$ink');
 
 const session = Session.from(input);
 const html = (await session.renderNodes(['instance'], 'html-css', { includeLayerIds: true })).outputs[0].data;
@@ -38,14 +42,15 @@ const diagnostics = [];
 const { outputs: [mesh, triangle] } = await peen.renderNodes(['mesh', 'triangle'], 'svg', { onDiagnostic: issue => diagnostics.push(issue) });
 const native = JSON.parse(importer.convert(new TextEncoder().encode(JSON.stringify(fixture)), { name: 'Release boundary' }).text);
 const frames = new Map(native.frames.map(frame => [frame.id, frame]));
-assert.ok(diagnostics.some(issue => issue.code === 'mesh-gradient-fallback' && issue.nodeId === 'mesh'));
-assert.doesNotMatch(mesh.data, /<image\b/);
-assert.match(native.css, /data:image\/png;base64,/);
-assert.match(triangle.data, / d="M[^"AQCL]+ L[^"AQC]+ Z"/, 'the rounded triangle is exported with straight segments only');
-assert.ok(Object.values(frames.get('triangle').nodes).some(node => node.tag === 'path' && /A4 4/.test(node.attrs.d)), 'Divlet imports the same polygon with arcs');
+assert.deepEqual(diagnostics, []);
+const meshImage = mesh.data.match(/href="(data:image\/png;base64,[^"]+)"/)?.[1];
+assert.ok(meshImage && native.css.includes(meshImage), 'Divlet imports the same mesh that Peen renders');
+const polygon = triangle.data.match(/ d="([^"]+)"/)?.[1];
+assert.match(polygon, /A4 4/);
+assert.ok(Object.values(frames.get('triangle').nodes).some(node => node.tag === 'path' && node.attrs.d === polygon), 'Divlet imports the same arcs that Peen renders');
 assert.equal(peen.layoutFor('hug').pages[0].width, 160, 'page extent includes the 40px layer offset');
 assert.equal(frames.get('hug').artboard.width, 120, 'import uses the measured layer width, not page extent');
 console.log(JSON.stringify({
-  reproduced: ['effective replacement address', 'opaque extension value substituted', 'absolute HTML export', 'mesh falls back to one color', 'rounded polygon loses its arcs'],
-  existingApiWorks: ['resource inventory', 'literal variable lookup', 'intrinsic artboard layer bounds'],
+  sharedWithPeen: ['mesh PNG', 'rounded polygon path', 'intrinsic artboard layer bounds'],
+  editableInputs: ['authored and effective replacement address', 'opaque extension property', 'resource inventory', 'literal variable lookup'],
 }, null, 2));

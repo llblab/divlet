@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { nativePathViewBox } from '../lib/pen-path.js';
+import { pathViewBox as nativePathViewBox } from '@divlet/peen';
 import { sourceFrame } from '../lib/projection.js';
 import { encodeHtml, decodeHtml } from '../../../core/lib/codec.ts';
 import { writeProject, materializeProject } from '../lib/source.js';

@@ -28,7 +28,7 @@ test('@divlet/core is the shared product library, not a host or command package'
 
 test('native host packaging separates optional provider dependencies from mandatory native parsers', async () => {
   assert.deepEqual(pkg.exports['./native'], { 'divlet-source': './core/native.ts', default: './dist/core/native.js' });
-  const providers = ['@divlet/peen', '@tailwindcss/node', 'tailwindcss', 'lucide-static', 'svg-pathdata'];
+  const providers = ['@divlet/peen', '@tailwindcss/node', 'tailwindcss'];
   assert.deepEqual(Object.keys(pkg.optionalDependencies).sort(), providers.sort());
   const lock = JSON.parse(await readFile(path.join(root, 'package-lock.json'), 'utf8'));
   assert.deepEqual(lock.packages[''].optionalDependencies, pkg.optionalDependencies);
