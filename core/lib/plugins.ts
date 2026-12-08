@@ -1,9 +1,11 @@
 /* Owns: the legacy public plugin facade and bundled importer composition. Provider-free policy lives in plugin-registry.ts. */
-import pen from '../../plugins/pen/index.js';
-import { seedImporters } from './plugin-registry.ts';
-import type { Importer } from './plugin-registry.ts';
+import { plugin } from '../../plugins/pen/index.js';
+import { registerDefaultPlugin } from './plugin-runtime.ts';
 
-seedImporters([pen as unknown as Importer]);
+registerDefaultPlugin(plugin);
+
+export * from '../plugin.ts';
+export { registerPlugin } from './plugin-runtime.ts';
 
 export type {
   SourceBytes, ReadSource, ConversionStats, ConvertResult, PageResult, ImportSummary,

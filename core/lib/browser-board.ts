@@ -39,7 +39,7 @@ export interface BrowserBoardOptions {
   /** Trusted opt-in source-byte admission/projection for published/restored copies; exclusive with projectPreview, not upload/node-export authority. */
   readonly resourcePolicy?: BrowserResourcePolicy;
   /**
-   * A portable style provider the composition bundles (for example Tailwind). It compiles utilities in the page, lowers property
+   * A portable style provider the composition bundles. It compiles utilities in the page, lowers property
    * edits to its classes, and answers class explanations/suggestions. Absent: the board edits and renders native CSS, and utility
    * classes come from the build-time snapshot or nowhere. Supplied by trusted composition code, never by project data.
    */

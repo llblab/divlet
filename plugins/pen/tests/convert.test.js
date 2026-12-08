@@ -42,6 +42,33 @@ test('conversion covers every native node kind and leaves no PEN-specific carrie
   assert.equal(stats.arbitrary, 0);
 });
 
+test('Peen pages become artboards in source order; cross-page components and loss warnings survive', () => {
+  const card = { id: 'card', type: 'frame', reusable: true, width: 80, height: 24, layout: 'vertical', fill: '$accent', effect: { type: 'shadow', shadowType: 'inner' }, children: [{ id: 'title', type: 'text', content: 'Original' }] };
+  const source = { version: '2.26', variables: { accent: { type: 'color', value: '#345678' } }, children: [
+    { id: 'design', type: 'page', children: [card] },
+    { id: 'usage', type: 'page', children: [{ id: 'screen', type: 'frame', width: 200, height: 100, layout: 'vertical', children: [{ id: 'usage-card', type: 'ref', ref: 'card', descendants: { title: { content: 'Edited title' } } }] }] },
+  ] };
+  const before = structuredClone(source);
+  const { text, stats } = convertPen(source);
+  const native = JSON.parse(text), project = readNativeProject(native);
+  assert.deepEqual(source, before);
+  assert.deepEqual(project.frames.map(frame => frame.id), ['card', 'screen']);
+  assert.equal(stats.instances, 1);
+  assert.equal(project.settings.tokens['--color-accent'], '#345678');
+  assert.match(JSON.stringify(expandFrame(project.frames[1], id => project.frames.find(frame => frame.id === id), null)), /Edited title/);
+  assert.equal(native.metadata.importWarnings.find(item => item.code === 'UNVERIFIED_PEN_VERSION').count, 1, 'source warnings are not repeated for each artboard');
+  assert.ok(native.metadata.importWarnings.some(item => item.code === 'UNSUPPORTED_EFFECT' && item.nodes.includes('card')));
+});
+
+test('Peen structure errors and unsafe lossy conversions refuse with source context', () => {
+  const page = { id: 'page', type: 'page', children: [] };
+  const input = { version: '2.26', children: [page] };
+  assert.throws(() => convertPen({ ...input, children: [page, { id: 'loose', type: 'rectangle' }] }), { code: 'INVALID_PEN', details: { causeCode: 'mixed-root', nodeId: undefined } });
+  assert.throws(() => convertPen({ ...input, imports: { other: './other.pen' } }), { code: 'UNSUPPORTED_PEN_RENDER', details: { property: 'imports' } });
+  assert.throws(() => convertPen({ ...input, children: [{ ...page, theme: { size: 'desktop' } }] }), { code: 'UNSUPPORTED_PEN_RENDER', details: { nodeId: 'page', property: 'theme' } });
+  assert.throws(() => convertPen({ ...input, children: [{ ...page, children: [{ type: 'frame' }] }] }), { code: 'INVALID_PEN' });
+});
+
 test('instances that differ from their component only by overrides stay instances with overrides', () => {
   const source = { version: '2.21', children: [
     { id: 'card', type: 'frame', name: 'Card', reusable: true, x: 0, y: 0, width: 200, height: 80, fill: '#ffffff', children: [{ id: 'label', type: 'text', content: 'Title', fontSize: 14, fill: '#000000' }] },

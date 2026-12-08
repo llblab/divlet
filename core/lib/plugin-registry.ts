@@ -89,6 +89,7 @@ export async function exportAs(id: string, input: Parameters<Exporter['export']>
 }
 
 export const registerImporter = (importer: Importer): void => { importers ??= []; if (!importers.some(item => item.id === importer.id)) importers.push(importer); };
+export const importersSelected = (): boolean => importers !== undefined;
 export const importerList = (): Importer[] => [...(importers ?? [])];
 /** Foreign page-provider extensions; the core source dispatcher adds native HTML separately. */
 export const pageExtensions = (): Set<string> => new Set((importers ?? []).filter(importer => typeof importer.page === 'function').flatMap(importer => importer.extensions));

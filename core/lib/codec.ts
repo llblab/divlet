@@ -121,7 +121,7 @@ export function encodeHtml(input: unknown, { compiledCss = '', parts, instances,
 export const CUSTOM_CSS_LAYER = 'components';
 const LAYERS = `@layer theme, base, components, utilities;\n@layer ${CUSTOM_CSS_LAYER} {\n`;
 /**
- * Custom CSS sits in Tailwind's components layer: it beats the preflight reset, and the
+ * Custom CSS sits in the components layer: it beats earlier reset rules, and the
  * utilities in className beat it — classes stay the last word, as on the board.
  */
 export const layered = (css: string): string => (css ? `${LAYERS}${css}\n}` : '');
@@ -132,7 +132,7 @@ const INLINE_TAGS = new Set('a abbr b bdi bdo br cite code data dfn em i img inp
 /**
  * Clean, readable HTML for people: no divlet IDs, no text-boundary comments, indented blocks.
  * With `nodeId` it returns that element (or text) alone; otherwise a standalone page whose
- * head carries the tokens, the document CSS and the compiled Tailwind utilities.
+ * head carries the tokens, the document CSS and the compiled utility CSS.
  */
 export function exportHtml(input: unknown, { nodeId, compiledCss = '', limits = LIMITS }: ExportOptions = {}): string {
   const doc = validateDocument(input, { limits });

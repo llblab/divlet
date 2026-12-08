@@ -28,7 +28,7 @@ test('@divlet/core is the shared product library, not a host or command package'
 
 test('native host packaging separates optional provider dependencies from mandatory native parsers', async () => {
   assert.deepEqual(pkg.exports['./native'], { 'divlet-source': './core/native.ts', default: './dist/core/native.js' });
-  const providers = ['@tailwindcss/node', 'tailwindcss', 'lucide-static', 'svg-pathdata'];
+  const providers = ['@divlet/peen', '@tailwindcss/node', 'tailwindcss', 'lucide-static', 'svg-pathdata'];
   assert.deepEqual(Object.keys(pkg.optionalDependencies).sort(), providers.sort());
   const lock = JSON.parse(await readFile(path.join(root, 'package-lock.json'), 'utf8'));
   assert.deepEqual(lock.packages[''].optionalDependencies, pkg.optionalDependencies);
@@ -149,7 +149,7 @@ test('the public native host loads no provider and makes untouched absence autho
     return result;
   } });
   const api = await import('@divlet/core/native');
-  assert.deepEqual(Object.keys(api).sort(), ['launch', 'makeHost', 'openRuntime', 'registerExporter', 'registerImporter', 'registerStyleEngine', 'resolveOpenFile', 'setStyleEngines', 'startServer'].sort());
+  assert.deepEqual(Object.keys(api).sort(), ['launch', 'makeHost', 'openRuntime', 'registerExporter', 'registerImporter', 'registerPlugin', 'registerStyleEngine', 'resolveOpenFile', 'setStyleEngines', 'startServer'].sort());
   const engines = await import('./core/lib/style-engines.ts');
   const importers = await import('./core/lib/plugin-registry.ts');
   assert.equal(engines.styleEngine(), undefined);
@@ -279,8 +279,8 @@ for (const selection of ['empty', 'set', 'register']) test(`provider-free ${sele
   ${selection === 'empty' ? 'kernel.setStyleEngines([]);' : selection === 'set' ? 'kernel.setStyleEngines([host]);' : 'kernel.registerStyleEngine(host);'}
   const facade = await import('@divlet/core/engine');
   assert.equal(Object.hasOwn(facade, 'seedStyleEngines'), false, 'composition initializer is not a public capability');
-  assert.deepEqual(Object.keys(facade), Object.keys(kernel).filter(name => name !== 'seedStyleEngines'), 'the facade retains every capability without exposing composition authority');
-  for (const name of Object.keys(facade)) assert.equal(facade[name], kernel[name], 'the facade delegates to one registry/dispatcher, not a second state');
+  assert.deepEqual(Object.keys(facade), Object.keys(kernel).filter(name => !['seedStyleEngines', 'styleEnginesSelected', 'styleEngineList'].includes(name)), 'the facade retains every capability without exposing composition authority');
+  for (const name of Object.keys(facade).filter(name => !['clientPlugins', 'clientPluginFile'].includes(name))) assert.equal(facade[name], kernel[name], 'the facade delegates to one style registry/dispatcher');
   assert.equal(facade.styleEngine(), ${selection === 'empty' ? 'undefined' : 'host'});
   if (${selection !== 'empty'}) assert.equal(facade.applyStyles('', input), 'host-authored');
   const model = await import('@divlet/core/model');
@@ -334,8 +334,9 @@ for (const selection of ['empty', 'register', 'seed', 'exporter-only']) test(`ea
   const host = { id: 'early-host', label: 'Host', extensions: ['.host'], async claims() { return false; }, convert() { assert.fail('not converting'); } };
   ${selection === 'empty' ? 'registry.seedImporters([]);' : selection === 'register' ? 'registry.registerImporter(host);' : selection === 'seed' ? 'const defaults = [host]; registry.seedImporters(defaults); defaults.length = 0;' : "registry.registerExporter({ id: 'host-export', label: 'Host', extension: '.host', mime: 'text/plain', export() { return { name: 'host', bytes: 'kept' }; } });"}
   const api = await import('@divlet/core/plugins');
-  assert.deepEqual(Object.keys(api), Object.keys(registry).filter(name => name !== 'seedImporters'));
-  for (const name of Object.keys(api)) assert.equal(api[name], registry[name], 'one registry, not a facade-owned copy');
+  const legacy = Object.keys(registry).filter(name => !['seedImporters', 'importersSelected'].includes(name));
+  for (const name of legacy) assert.equal(api[name], registry[name], 'one registry, not a facade-owned copy');
+  assert.deepEqual(Object.keys(api).filter(name => !legacy.includes(name)), ['PLUGIN_API_VERSION', 'definePlugin', 'registerPlugin']);
   assert.deepEqual(api.importerList().map(item => item.id), ${selection === 'empty' ? '[]' : selection === 'exporter-only' ? "['pen']" : "['early-host']"});
   if (${selection === 'register' || selection === 'seed'}) assert.equal(await api.importerFor('scene.HOST', () => assert.fail('extension shortcut must not read')), host);
   if (${selection === 'exporter-only'}) assert.equal((await api.exportAs('host-export', { project: {}, frames: [] })).bytes.toString(), 'kept');

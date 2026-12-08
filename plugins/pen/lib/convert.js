@@ -6,10 +6,9 @@
  */
 import postcss from 'postcss';
 import { readProject } from './source.js';
+import { readCanvas } from './peen.js';
 import { sourceFrame } from './projection.js';
-import { validateSettings, writeProject, expandFrame } from '../../../core/lib/project.ts';
-import { validateDocument } from '../../../core/lib/model.ts';
-import { decodeCss } from '../../../core/lib/css-literals.ts';
+import { validateSettings, writeProject, expandFrame, validateDocument, decodeCss } from '../../../core/plugin-model.ts';
 
 function unsupported(message) { throw Object.assign(new Error(message), { code: 'UNSUPPORTED_PEN_RENDER' }); }
 function refuseProjectionReferences(css) {
@@ -246,7 +245,8 @@ function variableReferences(variables, tokens) {
  * `provenance` is stored under the project's `metadata.import`.
  */
 export function convertPen(input, { name, provenance } = {}) {
-  const project = readProject(input);
+  const { canvas, diagnostics } = readCanvas(input);
+  const project = readProject(canvas);
   const tokens = colorTokens(project.source.variables, project.settings.tokens, project.source.divlet?.theme);
   const taken = new Set(), shared = new Set(), converted = [];
   const reference = variableReferences(project.source.variables, tokens);
@@ -271,13 +271,32 @@ export function convertPen(input, { name, provenance } = {}) {
   }
   stats.frames = frames.length;
   stats.nodes = frames.reduce((total, frame) => total + Object.keys(frame.nodes).length, 0);
-  const settings = validateSettings({ name, tokens, css: [...shared, project.settings.css].filter(Boolean).join('\n'), metadata: provenance ? { import: provenance } : {} });
+  const sourceCounts = new Map(project.diagnostics.map(({ code, message, count }) => [JSON.stringify([code, message]), count]));
+  const warnings = new Map();
+  let unlisted = 0;
+  const collect = ({ code, message, count, nodes }, source = false) => {
+    const key = JSON.stringify([code, message]);
+    const added = count - (source ? sourceCounts.get(key) ?? 0 : 0);
+    if (added <= 0) return;
+    if (!warnings.has(code)) {
+      if (warnings.size >= 24) { unlisted += added; return; }
+      warnings.set(code, { code, message: message.slice(0, 320), count: 0, nodes: [] });
+    }
+    const warning = warnings.get(code);
+    warning.count += added;
+    warning.nodes = [...new Set([...warning.nodes, ...nodes.map(node => node.slice(0, 96))])].slice(0, 4);
+  };
+  for (const warning of [...diagnostics, ...project.diagnostics]) collect(warning);
+  for (const projection of projections) for (const warning of projection.diagnostics) collect(warning, true);
+  const importWarnings = [...warnings.values()];
+  if (unlisted) importWarnings.push({ code: 'PEN_WARNINGS_TRUNCATED', message: 'Additional import warnings were omitted.', count: unlisted, nodes: [] });
+  const settings = validateSettings({ name, tokens, css: [...shared, project.settings.css].filter(Boolean).join('\n'), metadata: { ...(provenance ? { import: provenance } : {}), ...(importWarnings.length ? { importWarnings } : {}) } });
   return { text: writeProject(settings, frames), stats };
 }
 
 /** A card for launcher listings, without converting: the name and root frames of a PEN source. */
 export function summarizePen(input) {
-  const project = readProject(input);
+  const project = readProject(readCanvas(input).canvas);
   const roots = project.source.children;
   return { name: typeof project.source.divlet?.name === 'string' ? project.source.divlet.name : undefined, frames: roots.length, frameNames: roots.slice(0, 4).map(root => String(root.name || root.id || '').slice(0, 512)) };
 }

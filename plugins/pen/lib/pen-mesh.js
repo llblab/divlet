@@ -1,6 +1,6 @@
 // Owns: bounded Divlet Coons-mesh raster/PNG projection; no Pencil-parity claim, source or resource I/O.
 import { deflateSync, crc32 } from 'node:zlib';
-import { DivletError } from '../../../core/lib/model.ts';
+import { DivletError } from '../../../core/plugin-model.ts';
 
 export const MESH_LIMITS = Object.freeze({ size: 128, subdivisions: 32, pixels: 262144, triangles: 131072, samples: 8388608, css: 16000 });
 const fail = () => { throw new DivletError('UNSUPPORTED_PEN_RENDER', 'Unsupported mesh grid, controls, colors, compositing or encoded output.'); };

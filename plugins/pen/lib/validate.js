@@ -1,6 +1,6 @@
 // PEN source validation: lossless wire validation of a PEN document and its divlet-namespaced presentation fields.
 // Generic validation helpers come from the core (lib/model.ts); everything PEN-specific lives here.
-import { HTML_TAGS, ID, SVG_TAGS, LIMITS, SOURCE_LIMITS, fail, json, keys, merge, metadata, object, safeAttribute, string, validStyle } from '../../../core/lib/model.ts';
+import { HTML_TAGS, ID, SVG_TAGS, LIMITS, SOURCE_LIMITS, fail, json, keys, merge, metadata, object, safeAttribute, string, validStyle } from '../../../core/plugin-model.ts';
 
 /** A replacement in descendants is a complete typed node; name is presentation, not identity. */
 export const isSourceReplacement = value => !!value && typeof value === 'object' && Object.hasOwn(value, 'id') && Object.hasOwn(value, 'type') && typeof value.id === 'string' && !!value.id && typeof value.type === 'string' && !!value.type;

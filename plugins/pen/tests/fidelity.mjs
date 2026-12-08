@@ -6,7 +6,8 @@ import assert from 'node:assert/strict';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { chromium } from 'playwright';
-import { convertPen } from '../lib/convert.js';
+import importer from '../index.js';
+import { readCanvas } from '../lib/peen.js';
 import { sourceFrame } from '../lib/projection.js';
 import { readProject as readSource } from '../lib/source.js';
 import { readProject } from '../../../core/lib/project.ts';
@@ -45,9 +46,10 @@ try {
   }, [`data:image/png;base64,${a.toString('base64')}`, `data:image/png;base64,${b.toString('base64')}`]);
 
   for (const file of files) {
-    const source = JSON.parse(await fs.readFile(file, 'utf8'));
+    const bytes = await fs.readFile(file);
+    const { canvas: source } = readCanvas(JSON.parse(bytes.toString('utf8')));
     const roots = readSource(source).source.children.slice(0, limit);
-    const { text } = convertPen(source, { name: path.basename(file, '.pen') });
+    const { text } = importer.convert(bytes, { name: path.basename(file, '.pen') });
     const { settings, frames } = readProject(JSON.parse(text));
     const lookup = new Map(frames.map(frame => [frame.id, frame]));
     for (const [index, node] of roots.entries()) {

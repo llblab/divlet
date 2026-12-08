@@ -1,6 +1,6 @@
 // Owns: native SVG path viewBox admission/bounds; no geometry rewriting, I/O or source mutation.
 import { SVGPathData } from 'svg-pathdata';
-import { DivletError, LIMITS } from '../../../core/lib/model.ts';
+import { DivletError, LIMITS } from '../../../core/plugin-model.ts';
 
 const fail = () => { throw new DivletError('UNSUPPORTED_PEN_RENDER', 'Unsupported PEN path geometry or implicit bounds.'); };
 

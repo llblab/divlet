@@ -13,3 +13,4 @@ export { registerStyleEngine, setStyleEngines } from './lib/style-engines.ts';
 export type { StyleEngine } from './lib/style-engines.ts';
 export { registerImporter, registerExporter } from './lib/plugin-registry.ts';
 export type { Importer, Exporter } from './lib/plugin-registry.ts';
+export { registerPlugin } from './lib/plugin-runtime.ts';

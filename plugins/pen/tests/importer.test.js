@@ -1,6 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Buffer } from 'node:buffer';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { launch, openRuntime } from '@divlet/core';
 import pen from '../index.js';
 import { convertPen, summarizePen } from '../lib/convert.js';
 import { sourceByteCases, sourceByteViews, checkPublicSourceBytes } from './fixtures/source-bytes.js';
@@ -45,6 +49,25 @@ test('the public registry passes plain byte views through legacy-source claims a
   const { importerFor } = await import('@divlet/core/plugins');
   assert.deepEqual(await checkPublicSourceBytes(importerFor), { cases: sourceByteCases.length, views: sourceByteViews.length, checks: sourceByteCases.length * sourceByteViews.length });
   assert.equal(await importerFor('/probe.pen', async () => { throw new Error('unexpected read'); }), pen);
+});
+
+test('opening a refused conversion retains the source and shows the importer diagnostic', async t => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'divlet-peen-refused-'));
+  let runtime;
+  t.after(async () => { await runtime?.close(); await rm(dir, { recursive: true, force: true }); });
+  const file = path.join(dir, 'themed.pen');
+  const bytes = JSON.stringify({ version: '2.26', children: [{ id: 'page', type: 'page', theme: { size: 'large' }, children: [] }] });
+  await writeFile(file, bytes);
+  const opened = await launch(file, { openBoard: options => openRuntime({ ...options, watch: false }) });
+  runtime = opened.runtime;
+  assert.equal(opened.imported, undefined);
+  assert.equal(runtime.info().project.file, file);
+  assert.equal(runtime.info().project.capabilities.frames, false);
+  assert.deepEqual(runtime.info().diagnostics.map(({ code, message }) => [code, message]), [
+    ['UNSUPPORTED_PEN_RENDER', 'A themed PEN page cannot be flattened without changing its children.'],
+  ]);
+  assert.equal(await readFile(file, 'utf8'), bytes);
+  await assert.rejects(readFile(path.join(dir, 'themed.divlet')), { code: 'ENOENT' });
 });
 
 test('repeated descriptor calls do not carry BOM or truncated decoder state into another source', () => {

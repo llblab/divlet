@@ -54,6 +54,8 @@ export type ResolvedStyleEngine = StyleEngine & { version: string; compileClasse
 let engines: StyleEngine[] | undefined;
 /** Composition-only initialization; never replace an explicit empty or host-owned selection. */
 export const seedStyleEngines = (defaults: StyleEngine[]): void => { engines ??= [...defaults]; };
+export const styleEnginesSelected = (): boolean => engines !== undefined;
+export const styleEngineList = (): StyleEngine[] => [...(engines ?? [])];
 /** The first selected engine. The legacy public facade supplies defaults, not this registry. */
 export const styleEngine = (): StyleEngine => engines?.[0] as StyleEngine;
 /** Browser modules the active plugins contribute: `{ id, module }`, the module being a path under the board's token URL. */

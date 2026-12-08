@@ -2,7 +2,7 @@
 // declaration ↔ utility lowering, explanation and suggestions. Excludes: source/identity discovery, registry selection, any Node
 // built-in or network load, and the inspector UI.
 import { __unstable__loadDesignSystem } from 'tailwindcss';
-import type { StyleEngine, ClassExplanation, ClassSuggestion } from '../../../core/lib/style-engines.ts';
+import type { StyleEngine, ClassExplanation, ClassSuggestion } from '../../../core/plugin.ts';
 import { captureStylesheets, createCompiler, refuseModule } from './compiler.ts';
 import { themeOf } from './theme.ts';
 import type { RendererSource } from './renderer-source.ts';

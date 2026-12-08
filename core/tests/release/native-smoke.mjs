@@ -27,7 +27,7 @@ try {
     const pkg = JSON.parse(await readFile(path.join(target, 'node_modules', name), 'utf8'));
     if (pkg.name) packages.push({ name: pkg.name, version: pkg.version });
   }
-  for (const pkg of packages) assert.doesNotMatch(pkg.name, /^(?:@tailwindcss\/|tailwindcss$|lucide-static$|svg-pathdata$)/, 'optional provider dependencies are physically absent');
+  for (const pkg of packages) assert.doesNotMatch(pkg.name, /^(?:@divlet\/peen$|@tailwindcss\/|tailwindcss$|lucide-static$|svg-pathdata$)/, 'optional provider dependencies are physically absent');
   await assert.rejects(readFile(path.join(installed, 'core/native.ts')), { code: 'ENOENT' }, 'no checkout product source ships');
   await copyFile(new URL('./native-probe.mjs', import.meta.url), path.join(target, 'probe.mjs'));
   const probe = name => JSON.parse(command(process.execPath, ['probe.mjs', name], target).trim().split('\n').pop());

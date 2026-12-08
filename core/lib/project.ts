@@ -5,7 +5,7 @@
  * A legacy frame is the ID-addressed node tree of one artboard. Any element marked
  * `reusable: true` is a component; a node `{ type: "ref", ref: "frameId/nodeId" }` is an
  * instance of it, with `descendants` overrides addressed by component node IDs (joined by
- * "/" to reach into nested instances), following the Pencil .pen conventions.
+ * "/" to reach into nested instances).
  */
 import { readAssets, validateAssetPatch } from './assets.ts';
 import { readAssets as readAssetData, validateAssetPatch as validateAssetDataPatch } from './asset-data.ts';
@@ -107,7 +107,7 @@ export function patchSettings(settings: ProjectSettings, patch: unknown, access?
 export function readProject(source: unknown, access?: AssetByteAccess): ProjectFile {
   if (!isObject(source)) fail('INVALID_PROJECT', 'A .divlet project must be a JSON object');
   const input = source;
-  if (typeof input.version === 'string') fail('UNSUPPORTED_SOURCE', 'This file is a foreign source (for example PEN), not a Divlet project. Open it through divlet, which converts it.');
+  if (typeof input.version === 'string') fail('UNSUPPORTED_SOURCE', 'This file is a foreign source, not a Divlet project. Open it through divlet to use an installed importer.');
   for (const key of Object.keys(input)) if (!PROJECT_KEYS.has(key)) fail('INVALID_PROJECT', `Unsupported project field: ${key}. Put application data under metadata.`);
   if (input.schemaVersion !== PROJECT_SCHEMA) fail('INVALID_PROJECT', `schemaVersion must be ${PROJECT_SCHEMA}`);
   if (!Array.isArray(input.frames)) fail('INVALID_PROJECT', 'frames must be an array');

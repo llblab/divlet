@@ -5,13 +5,15 @@
  */
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
+import { definePlugin, PLUGIN_API_VERSION } from '../../core/plugin.ts';
 import { convertPen, summarizePen } from './lib/convert.js';
 
 const FOREIGN_VERSION = /"version"\s*:\s*"/;
 // Decode the exact byte view with replacement UTF-8. ignoreBOM:true retains U+FEFF, so JSON.parse still rejects a leading BOM like Buffer did.
 const decodeSource = bytes => JSON.parse(new TextDecoder('utf-8', { ignoreBOM: true }).decode(bytes));
 
-export default {
+/** @type {import('../../core/plugin.ts').Importer} */
+const importer = {
   id: 'pen',
   label: 'Pencil (.pen)',
   extensions: ['.pen'],
@@ -46,3 +48,6 @@ export default {
   },
   summarize(bytes) { return summarizePen(decodeSource(bytes)); },
 };
+
+export const plugin = definePlugin({ id: 'pen', apiVersion: PLUGIN_API_VERSION, capabilities: { importers: [importer] } });
+export default importer;

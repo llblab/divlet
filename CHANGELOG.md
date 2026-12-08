@@ -2,6 +2,12 @@
 
 Implemented product outcomes live here. Contributor constraints are in [AGENTS.md](AGENTS.md), current contracts in [docs/](docs/README.md), and remaining work in [BACKLOG.md](BACKLOG.md).
 
+## Unreleased
+
+- **One declarative Plugin API.** Trusted Node hosts can register importers, exporters, style engines and inspector modules together. The host checks API compatibility and rejects conflicts before installing any contribution. Existing entry points and registration methods remain available.
+- **Open page-based PEN designs through Peen.** The bundled importer uses Peen's public parser for flat canvases and page-based sources, converts supported artwork into editable native artboards, and keeps compatible components, live variables and ordinary CSS. Import warnings and refusals report what could not be preserved. The source and existing sibling projects are not overwritten.
+- **Tailwind uses the same plugin declaration.** Its compiler and class tooling stay independent of PEN; its inspector module follows the engine's availability. The native inspector still edits ordinary CSS without a plugin.
+
 ## 0.3.5 — A default that says what it is, and Expand in a frame's menu
 
 - **A default colour no longer reads as a chosen one.** A Border side with no colour set showed the text colour it resolves to as a

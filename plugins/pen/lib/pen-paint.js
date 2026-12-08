@@ -1,5 +1,5 @@
 // Owns: bounded native gradient geometry/serialization; no source writes, resource discovery or promotion.
-import { DivletError } from '../../../core/lib/model.ts';
+import { DivletError } from '../../../core/plugin-model.ts';
 
 const fail = () => { throw new DivletError('UNSUPPORTED_PEN_RENDER', 'Unsupported PEN gradient paint geometry, stops or compositing.'); };
 

@@ -199,12 +199,12 @@ export async function inspectPath(input: unknown, base?: string): Promise<PathIn
 }
 
 /**
- * Publish a new Divlet project (HTML elements with Tailwind classes, tokens and CSS). `createDemo` adds the starter frame.
+ * Publish a new Divlet project (HTML elements, classes, tokens and CSS). `createDemo` adds the starter frame.
  * Output ownership is checked under the output lock before the source is published exclusively (`wx`).
  */
 export async function initProject(file: string, name?: string | null, createDemo = false): Promise<string> {
   file = path.resolve(file);
-  if (path.extname(file) !== '.divlet') throw new Error('New project paths must end in .divlet. Existing .pen files are converted when opened.');
+  if (path.extname(file) !== '.divlet') throw new Error('New project paths must end in .divlet. Supported foreign files are converted when opened.');
   if (typeof createDemo !== 'boolean') throw Object.assign(new Error('The starter choice must be boolean.'), { code: 'INVALID_PROJECT' });
   const title = name === undefined || name === null ? undefined : String(name).trim().slice(0, 80) || undefined;
   const settings = validateSettings(title === undefined ? {} : { name: title }), documents = createDemo ? [createDemoDocument()] : [];

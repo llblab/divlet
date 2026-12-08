@@ -15,11 +15,14 @@ import { compileClasses } from '../core/lib/engine.ts';
 import { safeDirectory } from '../core/lib/output.ts';
 import { previewBridge } from '../core/lib/bridge.js';
 import { previewBridgeScript } from '../core/lib/browser-preview.ts';
+import { plugin as tailwindPlugin } from '../plugins/tailwind/index.js';
 import { rendererSource } from '../plugins/tailwind/lib/identity.ts';
 import { landingEntries, landingSource } from './landing-hash.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const web = path.join(root, 'web');
+const inspectorModules = tailwindPlugin.capabilities.editorModules;
+const clientModules = inspectorModules.map(({ id, entry }) => ({ id, module: `plugins/${id}/${entry}` }));
 const text = value => Buffer.from(value, 'utf8');
 
 /** Compiled CSS per token set, from the same engine the local host uses; the browser host serves it without compiling. */
@@ -57,7 +60,7 @@ ${tailwind ? `// The Tailwind provider is composed here, from the renderer sourc
 // travel together, so the page needs no network, Node backend or remote compiler.
 const tailwind = createBrowserProvider(${JSON.stringify(rendererSource())});` : ''}
 try {
-  await startBrowserBoard({ ${tailwind ? `styleEngine: tailwind, clientPlugins: [{ id: 'tailwind', module: 'plugins/tailwind/panel.js' }], ` : ''}projectUrl: new URL('project.divlet' + stamp, here), stylesUrl: new URL('styles.json' + stamp, here), bridgeUrl: new URL('preview-bridge.js', here), entryFrame: 'index', storageKey: location.pathname + '#landing', file: 'landing.divlet', version: ${JSON.stringify(version)} });
+  await startBrowserBoard({ ${tailwind ? `styleEngine: tailwind, clientPlugins: ${JSON.stringify(clientModules)}, ` : ''}projectUrl: new URL('project.divlet' + stamp, here), stylesUrl: new URL('styles.json' + stamp, here), bridgeUrl: new URL('preview-bridge.js', here), entryFrame: 'index', storageKey: location.pathname + '#landing', file: 'landing.divlet', version: ${JSON.stringify(version)} });
   await import(new URL('./board.js', import.meta.url).href);
 } catch (error) {
   // Without its composition the board must not start: it would fall back to native routes that a static host does not have.
@@ -86,9 +89,10 @@ try {
 async function clientEntries({ tailwind = true } = {}) {
   const entries = [['board.js', await readFile(path.join(web, 'board.js'))], ['board.css', await readFile(path.join(web, 'board.css'))]];
   for (const name of (await readdir(path.join(web, 'lib'))).sort()) if (name.endsWith('.js')) entries.push([`lib/${name}`, await readFile(path.join(web, 'lib', name))]);
-  // The Tailwind plugin's browser modules, served where the board resolves them: `plugins/tailwind/<file>` (they import `../../lib/…`).
-  const plugin = path.join(root, 'plugins/tailwind/web');
-  if (tailwind) for (const name of (await readdir(plugin)).sort()) if (name.endsWith('.js')) entries.push([`plugins/tailwind/${name}`, await readFile(path.join(plugin, name))]);
+  // Copy the bundled declaration's client modules, never plugins contributed by the surrounding Node process.
+  if (tailwind) for (const { id, root: directory } of inspectorModules) {
+    for (const name of (await readdir(directory)).sort()) if (name.endsWith('.js')) entries.push([`plugins/${id}/${name}`, await readFile(path.join(directory, name))]);
+  }
   return entries;
 }
 

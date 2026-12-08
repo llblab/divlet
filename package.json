@@ -60,6 +60,14 @@
       "divlet-source": "./core/lib/boards.ts",
       "default": "./dist/core/lib/boards.js"
     },
+    "./plugin": {
+      "divlet-source": "./core/plugin.ts",
+      "default": "./dist/core/plugin.js"
+    },
+    "./plugin/model": {
+      "divlet-source": "./core/plugin-model.ts",
+      "default": "./dist/core/plugin-model.js"
+    },
     "./plugins": {
       "divlet-source": "./core/lib/plugins.ts",
       "default": "./dist/core/lib/plugins.js"
@@ -168,6 +176,7 @@
     "yaml": "^2.9.1"
   },
   "optionalDependencies": {
+    "@divlet/peen": "0.2.1",
     "@tailwindcss/node": "^4.1.0",
     "lucide-static": "1.67.0",
     "svg-pathdata": "8.0.0",

@@ -1,8 +1,5 @@
 import path from 'node:path';
-import { PROJECT_SCHEMA } from '../../../core/lib/project.ts';
-
-
-import { DivletError, SOURCE_LIMITS, LIMITS, PROJECTION_LIMITS, validateTokens, validateCss, validateMetadata, merge } from '../../../core/lib/model.ts';
+import { PROJECT_SCHEMA, DivletError, SOURCE_LIMITS, LIMITS, PROJECTION_LIMITS, validateTokens, validateCss, validateMetadata, merge } from '../../../core/plugin-model.ts';
 import { validateProjectSource, isSourceReplacement, validateDivletPresentation, validateWebProperties } from './validate.js';
 
 /*
@@ -98,7 +95,7 @@ function readSourceProject(input) {
     if (previous) { previous.count++; if (id && previous.nodes.length < 8) previous.nodes.push(id); }
     else diagnostics.push({ code, message, count: 1, nodes: id ? [id] : [] });
   };
-  if (source.version !== '2.21') warn('UNVERIFIED_PEN_VERSION', `Only the observed PEN 2.21 profile is verified; preserving version ${source.version}.`);
+  if (source.version !== '2.21') warn('UNVERIFIED_PEN_VERSION', `Import uses the verified PEN 2.21 presentation profile for source version ${source.version}.`);
   for (const [name, variable] of Object.entries(source.variables || {})) {
     if (!['color', 'number', 'string'].includes(variable.type)) warn('UNKNOWN_VARIABLE_TYPE', `Variable ${name} has an unsupported type; its value is preserved.`);
     else if (typeof variable.value === 'string' && variable.value.startsWith('$')) warn('UNVERIFIED_VARIABLE_ALIAS', `Variable ${name} starts with $; token aliases are not established by the profile.`);
@@ -218,7 +215,7 @@ function sourceAddressTarget(definitions, reference, address, id, scopes = new M
   }
 }
 
-export { PROJECTION_LIMITS } from '../../../core/lib/model.ts';
+export { PROJECTION_LIMITS };
 const SOURCE_STRUCTURE = new Set(['id', 'type', 'ref', 'descendants', 'children', 'reusable']);
 
 

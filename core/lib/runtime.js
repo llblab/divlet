@@ -27,8 +27,9 @@ import { captureFontCSS } from './capture.ts';
 import { assetReference } from './asset-reference.ts';
 import { canonicalMediaType } from './media-type.ts';
 import { readProject, writeProject, validateSettings, patchSettings, expandFrame, listComponents, instancesOf } from './project.ts';
-import { importStatus, importAgain, sourceFor, pageSourceExtensions } from './import.ts';
-import { clientPlugins, compileClasses, customClasses, explainClasses, suggestClasses, warmSuggestions } from './style-engines.ts';
+import { importStatus, importAgain, isImportable, sourceFor, pageSourceExtensions } from './import.ts';
+import { compileClasses, customClasses, explainClasses, suggestClasses, warmSuggestions } from './style-engines.ts';
+import { clientPlugins } from './editor-modules.ts';
 
 const PACKAGE_ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const PROJECT_FILE = 'project.divlet';
@@ -80,15 +81,15 @@ const CLASS_RULES_HINT = 8;
 
 /**
  * Feedback for the agent after a change: classes that do nothing on the nodes it touched, and
- * css that grows into a class stylesheet (the board edits Tailwind classes, not css rules).
+ * CSS that grows into a class stylesheet (the class editor does not edit stylesheet rules).
  */
 function styleWarnings({ unknown = {}, changed = [], css = null, where }) {
   const out = [];
   const dead = changed.filter(id => unknown[id]?.length).map(id => `#${id}: ${unknown[id].join(' ')}`);
-  if (dead.length) out.push(`Classes with no effect (no Tailwind utility, no css rule): ${dead.slice(0, 8).join('; ')}${dead.length > 8 ? ` +${dead.length - 8} nodes` : ''}. Fix the name or use a Tailwind utility.`);
+  if (dead.length) out.push(`Classes with no effect (no generated utility or CSS rule): ${dead.slice(0, 8).join('; ')}${dead.length > 8 ? ` +${dead.length - 8} nodes` : ''}. Check the class name or its CSS rule.`);
   if (css) {
     const [before, after] = css.map(text => customClasses(text).size);
-    if (after >= CLASS_RULES_HINT && after > before) out.push(`${where} now styles ${after} classes. Prefer Tailwind utilities in className — the user edits classes on the board and cannot see css behind a class name; keep css for what utilities cannot express (@keyframes, complex selectors).`);
+    if (after >= CLASS_RULES_HINT && after > before) out.push(`${where} now styles ${after} classes. Use the property controls or the active style engine for directly editable styles; keep stylesheet rules for selectors and effects that need them.`);
   }
   return out;
 }
@@ -203,7 +204,7 @@ export class DivletRuntime extends EventEmitter {
     return result;
   }
 
-  async start({ port = 0, createDemo = true, requireSource = false } = {}) {
+  async start({ port = 0, createDemo = true, requireSource = false, importDiagnostic } = {}) {
     await safeDirectory(this.projectDir, { create: !requireSource });
     try { this.projectDir = await fs.realpath(this.projectDir); }
     catch (error) { if (requireSource && error.code === 'ENOENT') fail('NOT_FOUND', 'The selected project source directory disappeared before opening.'); throw error; }
@@ -214,7 +215,7 @@ export class DivletRuntime extends EventEmitter {
     this.server = await startServer(this, { port });
     this.url = this.server.url;
     try {
-      await this.enqueue(() => this.load({ createDemo, requireSource }));
+      await this.enqueue(() => this.load({ createDemo, requireSource, importDiagnostic }));
       this.ready = true;
     } catch (error) {
       await this.server.close();
@@ -449,7 +450,7 @@ export class DivletRuntime extends EventEmitter {
   /* ---- rendering ------------------------------------------------------------ */
 
   /**
-   * Validate a frame against the project (its instances expanded), compile its Tailwind
+   * Validate a frame against the project (its instances expanded), compile its generated
    * classes, and produce the preview HTML (instrumented, lossless) and the generated file.
    */
   async prepare(input, { frames, settings = this.settings, limits = LIMITS } = {}) {
@@ -688,7 +689,7 @@ export class DivletRuntime extends EventEmitter {
     return readProject(parseJson(text, path.basename(this.projectPath)));
   }
 
-  async load({ createDemo, requireSource = true }) {
+  async load({ createDemo, requireSource = true, importDiagnostic }) {
     const text = await this.fileContents(this.projectPath, MAX_PROJECT_BYTES);
     if (text !== null) {
       let project;
@@ -696,14 +697,14 @@ export class DivletRuntime extends EventEmitter {
       catch (error) {
         // Invalid source stays untouched and read-only; output collisions instead reject opening.
         this.badHashes.set(this.projectPath, hashOf(text));
-        this.recordDiagnostic(this.projectPath, error);
+        this.recordDiagnostic(this.projectPath, importDiagnostic ?? error);
         return;
       }
       this.knownHashes.set(this.projectPath, digest(text));
       await this.adopt(project.settings, project.frames, { writeSource: false });
       return;
     }
-    if (requireSource || this.adopted || path.extname(this.projectPath).toLowerCase() === '.pen') fail('NOT_FOUND', 'The selected project source disappeared before opening. Restore it or select an existing source.');
+    if (requireSource || this.adopted || isImportable(this.projectPath, { all: true })) fail('NOT_FOUND', 'The selected project source disappeared before opening. Restore it or select an existing source.');
     const siblings = (await fs.readdir(this.projectDir, { withFileTypes: true })).filter(item => item.isFile() && isProjectFile(item.name));
     const imported = siblings.length ? { frames: [], files: [], failed: false } : await this.collectHtml();
     if (!imported.frames.length && imported.failed) fail('INVALID_PROJECT', 'Initial HTML could not be admitted. Authored files were retained; no project source was created.');
@@ -1420,7 +1421,7 @@ await this.importProject(project.settings, project.frames, hash);
       lines.push(`elements in ${nodes.documentId}:`);
       for (const label of nodes.labels) lines.push(`- ${label}`);
     }
-    lines.push('next:', '- divlet_read before changing anything', '- divlet_edit for structure, divlet_patch for classes, text and components', '- Tailwind classes first, custom css only as an exception (the divlet skill explains the workflow)');
+    lines.push('next:', '- divlet_read before changing anything', '- divlet_edit for structure, divlet_patch for classes, text and components', '- Use editable CSS properties or the active style engine (the divlet skill explains the workflow)');
     return `${lines.join('\n')}\n\n${text}`;
   }
 
@@ -1510,7 +1511,7 @@ await this.importProject(project.settings, project.frames, hash);
     return { tokens: { ...this.settings.tokens, ...document.tokens }, css: [this.settings.css, document.css].filter(Boolean).join('\n') };
   }
 
-  /** What each class does in a frame: Tailwind CSS, the custom rule behind it, or nothing. */
+  /** What each class does in a frame: generated CSS, the custom rule behind it, or nothing. */
   async explainClasses({ documentId, names }) {
     const list = (Array.isArray(names) ? names : String(names || '').split(/\s+/)).filter(Boolean).slice(0, 200);
     const context = this.styleContext(documentId);
@@ -1649,7 +1650,7 @@ await this.importProject(project.settings, project.frames, hash);
 
 export async function openRuntime(options = {}) {
   const found = await resolveProject(options.file || options.dir || options.cwd || process.cwd());
-  if (found.kind === 'collection') fail('PROJECT_REQUIRED', 'Several project files are available. Open a specific .divlet or .pen file.');
+  if (found.kind === 'collection') fail('PROJECT_REQUIRED', 'Several project files are available. Open a specific project or importable source file.');
   const runtime = new DivletRuntime({ file: found.file, watch: options.watch !== false, externalFiles: options.externalFiles });
   try {
     return await runtime.start({ ...options, requireSource: found.kind === 'project' });

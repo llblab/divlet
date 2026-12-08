@@ -1,9 +1,6 @@
 // Tailwind classes in the inspector: each chip says what it does (hover for its CSS), a click
 // edits it in place, × removes it, and typing suggests utilities with their effect.
-import { el, icon } from '../../lib/util.js';
-import { descriptor, undo, redo } from '../../lib/store.js';
-import { classes as classPort } from '../../lib/host.js';
-import { attachSuggest } from '../../lib/suggest.js';
+import { el, icon, descriptor, undo, redo, classes as classPort, attachSuggest } from '../../lib/plugin-api.js';
 import { convertibleInline } from './view.js';
 
 /** Class names: split on whitespace, and on commas only outside [] and () — `text-[clamp(40px,3.5vw,58px)]` is one class. */

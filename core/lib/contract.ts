@@ -20,6 +20,7 @@ import type { BoardEntry } from './boards.ts';
 import type { HubLike } from './launch.ts';
 import { resolveProject } from './projects.ts';
 import { resolveOpenFile } from './import.ts';
+import type { ImportDiagnostic } from './import.ts';
 
 export * from './tools.ts';
 import { compactProject, toolByName } from './tools.ts';
@@ -30,7 +31,7 @@ export interface CallContext { cwd?: string; signal?: AbortSignal }
 export interface RemoteRuntime { info(): any; refresh(): Promise<any>; close(): Promise<void> }
 /** What a host provides to start a board of its own. */
 export interface SessionOptions {
-  openBoard(options: { file: string; args: Record<string, any>; cwd: string }): Promise<any>;
+  openBoard(options: { file: string; args: Record<string, any>; cwd: string; importDiagnostic?: ImportDiagnostic }): Promise<any>;
   cwd?: string;
   attach?: boolean;
   onRuntime?(runtime: any, board: BoardEntry | null): void;
@@ -85,7 +86,7 @@ export function createSession({ openBoard, cwd = process.cwd(), attach = true, o
   };
 
   /** Open (or reuse, or attach to) the board of one project file. */
-  async function boardFor(file: string, args: Record<string, unknown> = {}, ctx: CallContext = {}): Promise<{ runtime: any; board?: BoardEntry }> {
+  async function boardFor(file: string, args: Record<string, unknown> = {}, ctx: CallContext = {}, importDiagnostic?: ImportDiagnostic): Promise<{ runtime: any; board?: BoardEntry }> {
     const key = path.resolve(file);
     // Reaching a project by any route (a tool, the launcher's pick) makes it the project of the directory that asked for it.
     const activateDir = () => active.set(resolve(ctx.cwd ?? cwd), key);
@@ -107,7 +108,7 @@ export function createSession({ openBoard, cwd = process.cwd(), attach = true, o
       activateDir();
       return { runtime, board: existing };
     }
-    const runtime = await openBoard({ file: key, args, cwd: ctx.cwd ?? cwd });
+    const runtime = await openBoard({ file: key, args, cwd: ctx.cwd ?? cwd, ...(importDiagnostic ? { importDiagnostic } : {}) });
     runtimes.set(key, runtime);
     remember(runtime.info(), key);
     activateDir();
@@ -144,7 +145,7 @@ export function createSession({ openBoard, cwd = process.cwd(), attach = true, o
     const opened = await launch(target, {
       hubs,
       externalFiles: args.externalFiles,
-      openBoard: async ({ file }) => (await boardFor(file, args, ctx)).runtime,
+      openBoard: async ({ file, importDiagnostic }) => (await boardFor(file, args, ctx, importDiagnostic)).runtime,
     });
     active.set(from, null);
     if (opened.kind === 'collection') return { kind: 'collection', launcher: opened.hub.url, collection: opened.collection, projects: opened.projects };

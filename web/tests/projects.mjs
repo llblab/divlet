@@ -193,7 +193,11 @@ try {
   checks.push('Save a copy refuses busy and inner folders, then copies project, pages and assets and opens the copy');
 
   const pen = path.join(root, 'work', 'second', 'portable.pen');
-  const penSource = JSON.stringify({ version: '2.21', children: [] });
+  const penSource = JSON.stringify({ version: '2.26', children: [{ id: 'page', type: 'page', children: [
+    { id: 'artboard', type: 'frame', name: 'Peen proof', width: 240, height: 100, fill: '#123456', layout: 'vertical', padding: 8, children: [
+      { id: 'title', type: 'text', width: 120, height: 24, fill: '#ffffff', content: 'Imported through Peen' },
+    ] },
+  ] }] });
   await writeFile(pen, penSource);
   await page.keyboard.press('Control+o');
   await page.locator('#project .file-picker-path input').fill(path.dirname(pen));
@@ -203,9 +207,15 @@ try {
   await page.keyboard.press('Enter');
   await page.waitForFunction(() => document.title === 'portable · divlet');
   assert.equal(await page.locator('#status').getAttribute('data-project'), 'portable');
-  assert.equal(await page.locator('#empty').isVisible(), true);
+  const preview = page.frameLocator('iframe[data-document-id="peen-proof"]');
+  const title = preview.getByText('Imported through Peen', { exact: true });
+  await title.waitFor();
+  assert.equal(await title.evaluate(node => getComputedStyle(node.parentElement).backgroundColor), 'rgb(18, 52, 86)');
+  assert.equal(await title.evaluate(node => getComputedStyle(node.parentElement).paddingLeft), '8px');
   assert.equal(await readFile(pen, 'utf8'), penSource);
-  assert.equal(JSON.parse(await readFile(path.join(root, 'work', 'second', 'portable.divlet'), 'utf8')).schemaVersion, 1, 'the converted project sits beside it');
+  const converted = JSON.parse(await readFile(path.join(root, 'work', 'second', 'portable.divlet'), 'utf8'));
+  assert.equal(converted.schemaVersion, 1, 'the converted project sits beside it');
+  assert.ok(converted.metadata.importWarnings.some(item => item.code === 'UNVERIFIED_PEN_VERSION'));
   checks.push('Open project lists a .pen file, converts it into a sibling Divlet project and opens that, leaving the .pen unchanged');
 
   assert.deepEqual(errors, []);

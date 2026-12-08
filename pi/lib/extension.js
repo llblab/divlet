@@ -42,12 +42,12 @@ export default function divletExtension(pi) {
   const agent = { busy: false, activity: null, lastCtx: null, run: null, pending: [], idleTimer: 0 };
   const session = createSession({
     cwd: process.cwd(),
-    openBoard: async ({ file, args = {} }) => {
+    openBoard: async ({ file, args = {}, importDiagnostic }) => {
       // One board per project file in this process; it registers itself so other clients attach to it.
       const key = path.resolve(file);
       if (session.runtimes.has(key)) return session.runtimes.get(key);
       if (!opening.has(key)) {
-        opening.set(key, openRuntime({ file: key, cwd: args.cwd, port: args.port ?? 0, createDemo: args.createDemo ?? true, externalFiles: args.externalFiles })
+        opening.set(key, openRuntime({ file: key, importDiagnostic, cwd: args.cwd, port: args.port ?? 0, createDemo: args.createDemo ?? true, externalFiles: args.externalFiles })
           .then((runtime) => {
             runtime.host = makeHost({ openBoard: (location) => hostOpenBoard(location), hubs });
             // Opening a project (from a tool or from the launcher) makes it the project this Pi directory works on.

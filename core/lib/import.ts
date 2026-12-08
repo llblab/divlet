@@ -20,8 +20,9 @@ import type { Metadata } from './model.ts';
 
 /** What a project records about the file it was converted from. */
 export interface ImportProvenance { source: string; format: string; sha256: string; bytes: number }
+export interface ImportDiagnostic { code: string; message: string }
 /** The result of making a source openable: the Divlet project and the counts of what was written (zero when it already existed). */
-export interface ImportResult { file: string; created: boolean; frames: number; utilities: number; arbitrary: number }
+export interface ImportResult { file: string; created: boolean; frames: number; utilities: number; arbitrary: number; diagnostic?: ImportDiagnostic }
 /** Whether the file a project came from still matches the bytes that were imported. */
 export interface ImportStatus { source: string; changed: boolean }
 
@@ -141,15 +142,18 @@ export async function resolveOpenFile(file: string): Promise<ImportResult> {
   // "Nothing to convert": the file opens as itself, and no project was created.
   const asIs: ImportResult = { file, created: false, frames: 0, utilities: 0, arbitrary: 0 };
   if (!importer) return asIs;
+  const rejected = (error: unknown): ImportResult => ({ ...asIs, diagnostic: {
+    code: error instanceof Error && 'code' in error && typeof error.code === 'string' ? error.code : 'IMPORT_FAILED',
+    message: error instanceof Error && error.message ? error.message.slice(0, 2048) : 'The source could not be imported.',
+  } });
   let source = file;
   if (path.extname(file).toLowerCase() === '.divlet') {
-    try { source = await importer.detach?.(file) ?? file; } catch { return asIs; }
+    try { source = await importer.detach?.(file) ?? file; } catch (error) { return rejected(error); }
   }
   // A source that cannot be converted (invalid or unsupported) opens as itself, with diagnostics; nothing is created.
   try { return await importSource(source, importer); }
-  catch {
-    if (source === file) return asIs;
-    try { await fs.link(source, file); await fs.unlink(source); } catch { /* keep the moved source */ }
-    return asIs;
+  catch (error) {
+    if (source !== file) try { await fs.link(source, file); await fs.unlink(source); } catch { /* keep the moved source */ }
+    return rejected(error);
   }
 }

@@ -250,7 +250,7 @@ export async function startHub({ collection, root = collection, open, port = 0 }
       if (req.method === 'GET' && route === 'api/projects') return json(res, 200, { root, collection, projects: await listProjects(collection, root) });
       if (req.method === 'POST' && route === 'api/open') {
         const body = await readBody(req) as { file?: unknown };
-        // A `.pen` that has been imported is listed as its Divlet project; a page that still names the `.pen` reaches the same one.
+        // An imported source is listed as its Divlet project; an old link to the source reaches the same one.
         const listed: ProjectEntry[] = await listProjects(collection, root);
         const known = listed.find(item => item.file === body.file || typeof body.file === 'string' && isImportable(body.file) && item.file === importedName(body.file));
         if (!known) return json(res, 404, { error: 'NOT_FOUND', message: 'That project is not in this collection.' });

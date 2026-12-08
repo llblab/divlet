@@ -10,6 +10,7 @@ Start with the [project README](../README.md) for the product overview and a wor
 ## Technical guides
 
 - [Web-native core contract](web-native.md): Accepted target semantics, the saved model/editor state/browser projection split, and importer/style-plugin boundaries; not a claim of complete implementation.
+- [Writing plugins](plugins.md): Declare and install multiple capabilities, use an external library, and expose an inspector module.
 - [Architecture](architecture.md): Module ownership, accepted-state commits, persistence, undo/redo, preview trust and the Pi bridge.
 - [Browser-hosted MCP](browser-mcp.md): The static board on GitHub Pages as its own MCP provider; the provider, transport, `--connect`, protocol revision, lifecycle, security boundaries, deployment and reuse.
 - [Browser runtime direction](browser-runtime.md): Shared browser/Node frame operations, remaining project/session/host boundaries, static/offline demo modes and WebMCP/external-agent routes; not a completed offline runtime.

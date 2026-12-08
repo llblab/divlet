@@ -7,12 +7,13 @@ import path from 'node:path';
 import { resolveProject } from './projects.ts';
 import { startHub } from './hub.ts';
 import { resolveOpenFile } from './import.ts';
-import type { ImportResult } from './import.ts';
+import type { ImportResult, ImportDiagnostic } from './import.ts';
 
 export { resolveOpenFile } from './import.ts';
 
 /** Options a host needs to open a project on its board; grants belong to the uniquely selected source only. */
-export interface OpenBoardOptions { file: string; externalFiles?: string[] }
+export interface OpenBoardOptions { file: string; externalFiles?: string[]; importDiagnostic?: ImportDiagnostic }
+const fromImport = ({ file, diagnostic }: ImportResult): OpenBoardOptions => ({ file, ...(diagnostic ? { importDiagnostic: diagnostic } : {}) });
 /** How a host starts a board of its own: the CLI and the Pi extension each provide one. */
 export type OpenBoard<Runtime> = (options: OpenBoardOptions) => Promise<Runtime>;
 /** A board the host can ask questions of, whatever it is. */
@@ -38,7 +39,7 @@ export async function launch<Runtime extends BoardRuntime>(target: string, { ope
   const file = found.kind === 'project' || found.kind === 'new' ? found.file : single && !(single as { error?: unknown }).error ? single.file : null;
   if (file) {
     const project: ImportResult = await resolveOpenFile(file);
-    const runtime = await openBoard({ file: project.file, ...(externalFiles !== undefined ? { externalFiles } : {}) });
+    const runtime = await openBoard({ ...fromImport(project), ...(externalFiles !== undefined ? { externalFiles } : {}) });
     return {
       kind: 'project',
       runtime,
@@ -48,7 +49,7 @@ export async function launch<Runtime extends BoardRuntime>(target: string, { ope
   // Collection selection never needs a separate resource approval step.
   let hub = hubs.get(found.dir);
   if (!hub) {
-    hub = await startHub({ collection: found.dir, root, open: async (file: string) => (await openBoard({ file: (await resolveOpenFile(file)).file })).info().url });
+    hub = await startHub({ collection: found.dir, root, open: async (file: string) => (await openBoard(fromImport(await resolveOpenFile(file)))).info().url });
     hubs.set(found.dir, hub);
   }
   return { kind: 'collection', hub, projects, collection: found.dir };
@@ -68,6 +69,6 @@ export function makeHost<Runtime extends BoardRuntime>({ openBoard, hubs }: { op
     async openDir(dir: string): Promise<string> {
       return urlOf(await launch(dir, { openBoard, hubs }));
     },
-    openFile: async (file: string): Promise<string> => (await openBoard({ file: (await resolveOpenFile(file)).file })).info().url,
+    openFile: async (file: string): Promise<string> => (await openBoard(fromImport(await resolveOpenFile(file)))).info().url,
   };
 }

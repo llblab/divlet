@@ -118,11 +118,13 @@ try {
   await writeFile(path.join(target, 'smoke.mjs'), `
     import path from 'node:path';
     import assert from 'node:assert/strict';
-    import { openRuntime } from '@divlet/core';
+    import { openRuntime, resolveOpenFile } from '@divlet/core';
+    import { PLUGIN_API_VERSION } from '@divlet/core/plugin';
+    import { importerList } from '@divlet/core/plugins';
     import { clientRoot, createSnapshotReadSession } from '@divlet/web';
     assert.equal(clientRoot.href, new URL('./node_modules/@divlet/web/dist/', import.meta.url).href);
     assert.equal(await createSnapshotReadSession({ state: 1, frames: new Map() }).readState(), 1);
-    import { readFile, copyFile } from 'node:fs/promises';
+    import { readFile, copyFile, writeFile } from 'node:fs/promises';
     import { compileClasses, resolveStyleEngine, setStyleEngines } from '@divlet/core/engine';
     import { pathToFileURL } from 'node:url';
     const runtime = await openRuntime({ file: path.resolve('proj/project.divlet'), watch: false, createDemo: true });
@@ -133,6 +135,21 @@ try {
     const served = async file => (await fetch(new URL(file, info.url))).status;
     const board = { frames: info.documents.length, index: await served('./'), board: await served('board.js'), lib: await served('lib/store.js'), panel: await served('plugins/tailwind/panel.js') };
     await runtime.close();
+    assert.equal(PLUGIN_API_VERSION, 1);
+    assert.ok(importerList().some(item => item.id === 'pen'));
+    const foreign = JSON.stringify({ version: '2.26', children: [{ id: 'page', type: 'page', children: [
+      { id: 'sample', type: 'frame', width: 120, height: 80, children: [{ id: 'title', type: 'text', content: 'Installed Peen' }] },
+    ] }] });
+    await writeFile('proj/sample.pen', foreign);
+    const imported = await resolveOpenFile(path.resolve('proj/sample.pen'));
+    assert.equal(imported.created, true, JSON.stringify(imported.diagnostic));
+    assert.equal(await readFile('proj/sample.pen', 'utf8'), foreign);
+    const fromPen = await openRuntime({ file: imported.file, watch: false });
+    try {
+      const [artboard] = fromPen.info().documents;
+      assert.match(await (await fetch(artboard.viewUrl)).text(), /Installed Peen/);
+      assert.ok(fromPen.info().clientPlugins.some(item => item.id === 'tailwind'), 'the packaged capabilities coexist on one board');
+    } finally { await fromPen.close(); }
     await copyFile('node_modules/@divlet/core/examples/landing/landing.divlet', 'landing-example/landing.divlet');
     const landing = await openRuntime({ file: path.resolve('landing-example/landing.divlet'), watch: false, createDemo: false });
     try {

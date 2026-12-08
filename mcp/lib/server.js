@@ -26,11 +26,11 @@ const refusal = error => ({ content: [{ type: 'text', text: `${error.code || 'ER
 export function localBoardOpener({ hubs = new Map() } = {}) {
   const boards = new Map();
   const opening = new Map();
-  const open = async ({ file, args = {} } = {}) => {
+  const open = async ({ file, args = {}, importDiagnostic } = {}) => {
     const key = file;
     if (boards.has(key)) return boards.get(key);
     if (!opening.has(key)) {
-      opening.set(key, openRuntime({ cwd: file ? undefined : process.cwd(), file, port: args.port ?? 0, createDemo: args.createDemo ?? true, externalFiles: args.externalFiles })
+      opening.set(key, openRuntime({ cwd: file ? undefined : process.cwd(), file, importDiagnostic, port: args.port ?? 0, createDemo: args.createDemo ?? true, externalFiles: args.externalFiles })
         .then(runtime => { runtime.host = makeHost({ openBoard: location => open(location), hubs }); boards.set(key, runtime); return runtime; })
         .finally(() => opening.delete(key)));
     }

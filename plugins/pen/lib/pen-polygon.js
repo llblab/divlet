@@ -1,5 +1,5 @@
 // Owns: bounded Divlet polygon/fillet geometry; no Pencil-parity claim, source writes or paint policy.
-import { DivletError } from '../../../core/lib/model.ts';
+import { DivletError } from '../../../core/plugin-model.ts';
 
 /** Top-first clockwise vertices on the bbox ellipse; circular fillets in authored pixel space. */
 export function nativePolygonPath(width, height, count = 3, radius = 0) {

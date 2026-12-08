@@ -231,7 +231,7 @@ export function previewBridge(documentId, initialVersion, bridgeToken, readOnly 
   }
 
   // The drag itself: the element shows the new value live (a temporary inline style); finishing sends one edit, which the board
-  // commits as a declarative style (one undo step). Steps of 4px match the Tailwind scale; Alt gives 1px; Shift changes all four
+  // commits as a declarative style (one undo step). Size steps are 4px; Alt gives 1px; Shift changes all four
   // sides of that kind, Ctrl/Cmd the opposite pair. Escape (the board cancels) restores everything.
   const SIDE_NAMES = { t: 'top', r: 'right', b: 'bottom', l: 'left' };
   function reportHandles() {
@@ -311,7 +311,7 @@ export function previewBridge(documentId, initialVersion, bridgeToken, readOnly 
     if (!spaceDrag) return;
     const d = spaceDrag;
     if (d.kind === 'size') {
-      // Steps of 4px (the Tailwind scale), Alt for 1px; Shift changes only the width, Ctrl/Cmd only the height.
+      // Steps of 4px, Alt for 1px; Shift changes only the width, Ctrl/Cmd only the height.
       const snap = value => Math.max(8, data.alt ? Math.round(value) : Math.round(value / 4) * 4);
       d.only = data.shift ? 'width' : data.ctrl ? 'height' : null;
       d.width = d.only === 'height' ? Math.round(d.startW) : snap(d.startW + data.dx);

@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import iconNodes from 'lucide-static/icon-nodes.json' with { type: 'json' };
 import { parseFragment } from 'parse5';
 import postcss from 'postcss';
-import { validateDocument, DivletError, PROJECTION_LIMITS } from '../../../core/lib/model.ts';
+import { validateDocument, DivletError, PROJECTION_LIMITS } from '../../../core/plugin-model.ts';
 import { validateWebProperties } from './validate.js';
 import { readProject, materializeProject } from './source.js';
 import { nativeGradientImage } from './pen-paint.js';
