@@ -43,7 +43,7 @@ export const S = {
   any: (options: Omit<Extract<Schema, { kind: 'any' }>, 'kind'> = {}): Schema => ({ kind: 'any', ...options }),
 };
 export const optional = (schema: Schema): Schema => ({ ...schema, optional: true });
-export const nullable = (schema: Schema): Schema => ({ kind: 'union', variants: [schema, { kind: 'null' }] });
+export const nullable = (schema: Schema): Schema => ({ kind: 'union', variants: [schema, { kind: 'null' }], ...(schema.description ? { description: schema.description } : {}) });
 
 /** A JSON Schema property for one parameter (the shape MCP asks for). */
 export function propertySchema(schema: Schema): JsonSchema {
@@ -80,30 +80,31 @@ export interface TypeBoxApi {
   Number(options?: Record<string, unknown>): unknown;
   Boolean(options?: Record<string, unknown>): unknown;
   Literal(value: string): unknown;
-  Union(items: unknown[]): unknown;
+  Union(items: unknown[], options?: Record<string, unknown>): unknown;
   Object(properties: Record<string, unknown>, options?: Record<string, unknown>): unknown;
-  Record(key: unknown, value: unknown): unknown;
+  Record(key: unknown, value: unknown, options?: Record<string, unknown>): unknown;
   Array(items: unknown, options?: Record<string, unknown>): unknown;
   Null(): unknown;
-  Unknown(): unknown;
+  Unknown(options?: Record<string, unknown>): unknown;
   Optional(item: unknown): unknown;
 }
 
 /** The same schema as TypeBox types, for the Pi extension. */
 export function toTypeBox(schema: ToolParameters, Type: TypeBoxApi): unknown {
   const convert = (item: Schema): unknown => {
+    const desc = item.description ? { description: item.description } : {};
     let next;
     switch (item.kind) {
-      case 'string': next = Type.String({ ...(item.maxLength ? { maxLength: item.maxLength } : {}), ...(item.description ? { description: item.description } : {}) }); break;
-      case 'integer': next = Type.Integer({ ...(item.minimum !== undefined ? { minimum: item.minimum } : {}), ...(item.maximum !== undefined ? { maximum: item.maximum } : {}), ...(item.description ? { description: item.description } : {}) }); break;
-      case 'number': next = Type.Number({ ...(item.minimum !== undefined ? { minimum: item.minimum } : {}), ...(item.maximum !== undefined ? { maximum: item.maximum } : {}), ...(item.description ? { description: item.description } : {}) }); break;
-      case 'boolean': next = Type.Boolean({ ...(item.description ? { description: item.description } : {}) }); break;
-      case 'oneOf': next = Type.Union(item.values.map(value => Type.Literal(value))); break;
-      case 'object': next = item.properties === null ? Type.Record(Type.String(), Type.Unknown()) : Type.Object(Object.fromEntries(Object.entries(item.properties).map(([name, child]) => [name, convert(child)])), { additionalProperties: false }); break;
-      case 'array': next = Type.Array(convert(item.items), { ...(item.maxItems !== undefined ? { maxItems: item.maxItems } : {}) }); break;
+      case 'string': next = Type.String({ ...(item.maxLength ? { maxLength: item.maxLength } : {}), ...(item.minLength ? { minLength: item.minLength } : {}), ...desc }); break;
+      case 'integer': next = Type.Integer({ ...(item.minimum !== undefined ? { minimum: item.minimum } : {}), ...(item.maximum !== undefined ? { maximum: item.maximum } : {}), ...desc }); break;
+      case 'number': next = Type.Number({ ...(item.minimum !== undefined ? { minimum: item.minimum } : {}), ...(item.maximum !== undefined ? { maximum: item.maximum } : {}), ...desc }); break;
+      case 'boolean': next = Type.Boolean(desc); break;
+      case 'oneOf': next = Type.Union(item.values.map(value => Type.Literal(value)), desc); break;
+      case 'object': next = item.properties === null ? Type.Record(Type.String(), Type.Unknown(), desc) : Type.Object(Object.fromEntries(Object.entries(item.properties).map(([name, child]) => [name, convert(child)])), { additionalProperties: false, ...desc }); break;
+      case 'array': next = Type.Array(convert(item.items), { ...(item.maxItems !== undefined ? { maxItems: item.maxItems } : {}), ...desc }); break;
       case 'null': next = Type.Null(); break;
-      case 'union': next = Type.Union(item.variants.map(convert)); break;
-      default: next = Type.Unknown(); break;
+      case 'union': next = Type.Union(item.variants.map(convert), desc); break;
+      default: next = Type.Unknown(desc); break;
     }
     return item.optional ? Type.Optional(next) : next;
   };
@@ -115,6 +116,37 @@ export function toTypeBox(schema: ToolParameters, Type: TypeBoxApi): unknown {
 const RENAMED: Record<string, string> = { documentId: 'frameId', documentIds: 'frameIds', documents: 'frames', document: 'frame' };
 const VERBATIM = new Set(['nodes', 'descendants', 'metadata', 'tokens', 'assets', 'variables', 'theme', 'attrs', 'style', 'frontmatter', 'config']);
 export const LARGE_FRAME_BYTES = 60_000;
+export const MAX_AGENT_CHANGED_IDS = 25;
+
+/** Declared font families visible in project CSS (`@font-face`) or `--font-*` tokens. */
+export function declaredFontFamilies(project: any): string[] {
+  const families = new Set<string>();
+  const css = typeof project?.css === 'string' ? project.css : '';
+  for (const match of css.matchAll(/@font-face\b[^{]*\{([^}]*)\}/gi)) {
+    const family = /\bfont-family\s*:\s*([^;}\n]+)/i.exec(match[1] ?? '');
+    if (family?.[1]) {
+      const cleaned = family[1].trim().replace(/^['"]|['"]$/g, '').trim();
+      if (cleaned) families.add(cleaned);
+    }
+  }
+  const tokens = project?.tokens;
+  if (tokens && typeof tokens === 'object') {
+    for (const [key, value] of Object.entries(tokens)) {
+      if (!key.startsWith('--font-') || typeof value !== 'string') continue;
+      const primary = value.split(',')[0]?.trim().replace(/^['"]|['"]$/g, '').trim();
+      if (primary) families.add(primary);
+    }
+  }
+  return [...families];
+}
+
+/** Trim noisy leaf IDs on large structural inserts while keeping inserted roots (`ids`) and exact counts. */
+export function compactEditResult(result: any): any {
+  if (!result || !Array.isArray(result.changedNodeIds) || result.changedNodeIds.length <= MAX_AGENT_CHANGED_IDS) return result;
+  const roots = Array.isArray(result.ids) ? result.ids : [];
+  const preview = [...new Set([...roots, ...result.changedNodeIds])].slice(0, MAX_AGENT_CHANGED_IDS);
+  return { ...result, changedNodeIds: preview, changedNodeCount: result.changedNodeIds.length, changedNodeIdsTruncated: true };
+}
 
 /** Rename document → frame in tool results, leaving user data (node maps, metadata…) untouched. */
 export function forAgent(value: unknown, key?: string): unknown {
@@ -123,12 +155,21 @@ export function forAgent(value: unknown, key?: string): unknown {
   return Object.fromEntries(Object.entries(value as Record<string, unknown>).map(([name, item]) => [RENAMED[name] ?? name, forAgent(item, name)]));
 }
 
-/** The project view for an agent: what it needs to choose a frame, without file paths and without one line per use. */
+/** The project view for an agent: what it needs to choose a frame, without file paths, user-only host controls or one line per use. */
 export function compactProject(info: any): any {
   if (!Array.isArray(info?.documents)) return info;
-  const { documents, clientPlugins, stateVersion, ...rest } = info;
+  const { documents, clientPlugins, stateVersion, agent, project, ...rest } = info;
+  const compactAgent = agent && typeof agent === 'object'
+    ? Object.fromEntries(Object.entries(agent).filter(([key]) => key !== 'controls'))
+    : agent;
+  const fonts = project && typeof project === 'object' ? declaredFontFamilies(project) : [];
+  const compactProj = project && typeof project === 'object'
+    ? { ...project, ...(fonts.length ? { fonts } : {}) }
+    : project;
   return {
     ...rest,
+    ...(compactProj !== undefined ? { project: compactProj } : {}),
+    ...(compactAgent !== undefined ? { agent: compactAgent } : {}),
     documents: (documents as any[]).map(({ id, name, version, artboard, instances, uses, usedBy, components, metadata }) => ({
       id, name, version, artboard, instances,
       ...(components?.length ? { components } : {}),
@@ -326,7 +367,7 @@ export const TOOLS: Tool[] = [
     },
     async run({ runtime }: ToolContext, params: any) {
       const { projectId, frameId, ...change } = params;
-      return runtime.edit({ ...change, documentId: frameId, actor: 'agent' });
+      return compactEditResult(await runtime.edit({ ...change, documentId: frameId, actor: 'agent' }));
     },
   },
   {
@@ -346,17 +387,19 @@ export const TOOLS: Tool[] = [
       height: optional(S.number({ minimum: 1, maximum: 16384 })),
       x: optional(S.number()),
       y: optional(S.number()),
+      rootClassName: optional(S.string({ description: 'For create: initial className on the new frame root element.' })),
       label: optional(S.string({ maxLength: 200 })),
     },
     async run({ runtime }: ToolContext, params: any) {
-      const { action, frameId, expectedVersion, name, width, height, x, y, label } = params;
+      const { action, frameId, expectedVersion, name, width, height, x, y, rootClassName, label } = params;
       if (action === 'delete') {
         if (!frameId) throw Object.assign(new Error('divlet_frame_manage delete needs frameId.'), { code: 'INVALID_ARGUMENT' });
         return runtime.removeDocument({ documentId: frameId, expectedVersion, actor: 'agent', label });
       }
       if (action === 'duplicate' && !frameId) throw Object.assign(new Error('divlet_frame_manage duplicate needs frameId.'), { code: 'INVALID_ARGUMENT' });
-      const result = await runtime.createArtboard({ name, width, height, x, y, from: action === 'duplicate' ? frameId : undefined, expectedVersion, actor: 'agent', label });
-      return { ...result, frame: (runtime.info().documents as any[]).find((doc: any) => doc.id === result.documentId) };
+      const result = await runtime.createArtboard({ name, width, height, x, y, rootClassName, from: action === 'duplicate' ? frameId : undefined, expectedVersion, actor: 'agent', label });
+      const rootId = runtime.getEntry?.(result.documentId)?.document?.rootId;
+      return { ...result, ...(rootId ? { rootId } : {}), frame: (runtime.info().documents as any[]).find((doc: any) => doc.id === result.documentId) };
     },
   },
   {

@@ -8,7 +8,7 @@ import http from 'node:http';
 import path from 'node:path';
 import { Type } from 'typebox';
 import {
-  LARGE_FRAME_BYTES, S, compactComponents, compactProject, forAgent, inputSchema, nullable, openView, optional,
+  LARGE_FRAME_BYTES, MAX_AGENT_CHANGED_IDS, S, compactComponents, compactEditResult, compactProject, declaredFontFamilies, forAgent, inputSchema, nullable, openView, optional,
   createSession, outlineOf, propertySchema, runOnRuntime, toTypeBox, toolByName, toolList, toolNames,
 } from '../lib/contract.ts';
 import { findBoard, listBoards, registerBoard, unregisterBoard } from '../lib/boards.ts';
@@ -90,26 +90,57 @@ test('the JSON Schema and the TypeBox rendering come from the same parameters', 
   assert.deepEqual([...types.required], ['expectedVersion']);
   assert.equal(types.properties.view.anyOf[1].const, 'nodes');
 
-  // The same schema, both ways: required names agree for every tool.
+  // The same schema, both ways: required names and parameter descriptions agree for every tool.
   for (const tool of toolList()) {
-    const jsonRequired = new Set(inputSchema(tool).required ?? []);
-    const typeRequired = new Set(toTypeBox(tool.parameters, Type).required ?? []);
+    const jsonSchema = inputSchema(tool);
+    const typeSchema = toTypeBox(tool.parameters, Type);
+    const jsonRequired = new Set(jsonSchema.required ?? []);
+    const typeRequired = new Set(typeSchema.required ?? []);
     assert.deepEqual([...typeRequired].sort(), [...jsonRequired].sort(), `${tool.name}: required parameters agree`);
+    for (const [key, prop] of Object.entries(jsonSchema.properties ?? {})) {
+      if (prop.description) assert.equal(typeSchema.properties[key]?.description, prop.description, `${tool.name}.${key}: TypeBox preserves description`);
+    }
   }
+  const patchTypeBox = toTypeBox(patch.parameters, Type);
+  assert.match(patchTypeBox.properties.patch.properties.head.description, /description.*icon/i, 'head description survives TypeBox rendering');
+  assert.match(patchTypeBox.properties.patch.properties.tokens.description, /CSS custom properties/i, 'object/record description survives TypeBox rendering');
+  assert.match(patchTypeBox.properties.patch.properties.assets.description, /Data-URL/i, 'union description survives TypeBox rendering');
   assert.equal(propertySchema(nullable(S.string())).anyOf.length, 2);
 });
 
-test('results are in the agent vocabulary, and nothing but data crosses the contract', () => {
+test('results are in the agent vocabulary, and nothing but data crosses the contract', async () => {
   const state = {
     url: 'http://127.0.0.1:1/x/',
-    project: { file: '/p/project.divlet', version: 3 },
+    project: { file: '/p/project.divlet', version: 3, tokens: { '--font-mono': '"JetBrains Mono", monospace' }, css: '@font-face { font-family: "Atmo Sans"; src: url("asset:fonts/atmo.woff2"); }' },
     documents: [{ id: 'one', name: 'One', version: 2, artboard: { x: 0, y: 0, width: 100, height: 100 }, modelPath: '/p/project.divlet', htmlPath: '/p/.divlet/p/one.html', uses: [], usedBy: [] }],
+    agent: { connected: true, busy: false, controls: { model: { value: 'm', options: [{ id: 'm', label: 'm' }] } } },
     clientPlugins: [{ id: 'tailwind' }], stateVersion: 7, selection: { ids: [] },
   };
   const compact = compactProject(state);
   assert.equal(compact.documents[0].htmlPath, undefined, 'generated-file paths are dropped');
   assert.equal(compact.clientPlugins, undefined);
+  assert.equal(compact.agent.controls, undefined, 'user-only host controls stay out of agent project reads');
+  assert.equal(compact.agent.connected, true);
+  assert.deepEqual(compact.project.fonts, ['Atmo Sans', 'JetBrains Mono']);
+  assert.deepEqual(declaredFontFamilies({}), []);
   assert.equal(compact.project.file, '/p/project.divlet', 'the project file stays: a client opens it');
+  const smallEdit = { ids: ['card'], changedNodeIds: ['root', 'card'] };
+  assert.deepEqual(compactEditResult(smallEdit), smallEdit);
+  const largeChanged = Array.from({ length: 80 }, (_, n) => `span-${n}`);
+  const trimmed = compactEditResult({ ids: ['state-1'], changedNodeIds: largeChanged });
+  assert.equal(trimmed.changedNodeIds.length, MAX_AGENT_CHANGED_IDS);
+  assert.equal(trimmed.changedNodeIds[0], 'state-1', 'inserted root IDs stay first');
+  assert.equal(trimmed.changedNodeCount, 80);
+  assert.equal(trimmed.changedNodeIdsTruncated, true);
+  // divlet_frame_manage create returns rootId directly and forwards optional rootClassName.
+  let createdArgs = null;
+  const created = await runOnRuntime('divlet_frame_manage', { action: 'create', name: 'Hero', width: 1280, height: 800, rootClassName: 'min-h-screen bg-white' }, {
+    createArtboard: async args => { createdArgs = args; return { documentId: 'hero', version: 1 }; },
+    getEntry: id => ({ document: { id, rootId: 'root' } }),
+    info: () => ({ documents: [{ id: 'hero', name: 'Hero', version: 1 }] }),
+  });
+  assert.equal(created.rootId, 'root');
+  assert.equal(createdArgs.rootClassName, 'min-h-screen bg-white');
   assert.deepEqual(forAgent({ documents: [{ id: 'a' }], documentId: 'a' }), { frames: [{ id: 'a' }], frameId: 'a' });
   assert.deepEqual(forAgent({ nodes: { a: { documentId: 'keep' } } }).nodes, { a: { documentId: 'keep' } }, 'user data is never renamed');
   const many = compactComponents({ components: [{ id: 'c', instances: Array.from({ length: 8 }, (_, n) => `f/n${n}`) }] });

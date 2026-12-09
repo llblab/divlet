@@ -28,7 +28,7 @@ import { assetReference } from './asset-reference.ts';
 import { canonicalMediaType } from './media-type.ts';
 import { readProject, writeProject, validateSettings, patchSettings, expandFrame, listComponents, instancesOf } from './project.ts';
 import { importStatus, importAgain, isImportable, sourceFor, pageSourceExtensions } from './import.ts';
-import { compileClasses, customClasses, explainClasses, suggestClasses, warmSuggestions } from './style-engines.ts';
+import { compileClasses, customClasses, explainClasses, styleEngineList, suggestClasses, warmSuggestions } from './style-engines.ts';
 import { clientPlugins } from './editor-modules.ts';
 
 const PACKAGE_ROOT = fileURLToPath(new URL('../../', import.meta.url));
@@ -267,7 +267,7 @@ export class DivletRuntime extends EventEmitter {
       outputDir: this.outputDir,
       url: this.url,
       revision: this.revision,
-      project: { file: this.projectPath, format: 'divlet', capabilities: { captureFonts: { maxBytes: MAX_PROJECT_BYTES }, properties: !this.diagnostics.has(this.projectPath), settings: !this.diagnostics.has(this.projectPath), frames: !this.diagnostics.has(this.projectPath), saveAs: !this.diagnostics.has(this.projectPath), ...(!this.diagnostics.has(this.projectPath) && !this.site ? { fontUpload: { maxBytes: FONT_LIMITS.bytes } } : {}) }, name: this.settings.name, version: this.settings.version, tokens: this.settings.tokens, css: this.settings.css, metadata: this.settings.metadata, outputDir: this.settings.outputDir, resources: this.resourceList() },
+      project: { file: this.projectPath, format: 'divlet', capabilities: { captureFonts: { maxBytes: MAX_PROJECT_BYTES }, styleEngine: styleEngineList()[0]?.id ?? null, properties: !this.diagnostics.has(this.projectPath), settings: !this.diagnostics.has(this.projectPath), frames: !this.diagnostics.has(this.projectPath), saveAs: !this.diagnostics.has(this.projectPath), ...(!this.diagnostics.has(this.projectPath) && !this.site ? { fontUpload: { maxBytes: FONT_LIMITS.bytes } } : {}) }, name: this.settings.name, version: this.settings.version, tokens: this.settings.tokens, css: this.settings.css, metadata: this.settings.metadata, outputDir: this.settings.outputDir, resources: this.resourceList() },
       documents: [...this.documents.values()].map(entry => this.describe(entry)),
       diagnostics: [...this.diagnostics.values()],
       selection: structuredClone(this.selection),
@@ -1146,7 +1146,7 @@ await this.importProject(project.settings, project.frames, hash);
   }
 
   /** Create a blank frame, or a copy of an existing one placed to its right. */
-  createArtboard({ name, width, height, x, y, from, expectedVersion, actor = 'user', group, label } = {}) {
+  createArtboard({ name, width, height, x, y, rootClassName, from, expectedVersion, actor = 'user', group, label } = {}) {
     return this.enqueue(async () => {
       const taken = new Set(this.documents.keys());
       const slug = String(name || (from ? `${this.getEntry(from).document.name} copy` : 'artboard')).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').replace(/^[^a-z]+/, '') || 'artboard';
@@ -1172,7 +1172,7 @@ await this.importProject(project.settings, project.frames, hash);
           schemaVersion: 1, id, name: name || 'Untitled', version: 1,
           artboard: x != null && y != null ? { x, y, width: width ?? 1280, height: height ?? 800 } : this.freeSpot({ x: x ?? (Number.isFinite(rightmost) ? rightmost + 80 : 80), y: y ?? (Number.isFinite(top) ? top : 100), width: width ?? 1280, height: height ?? 800 }),
           rootId: 'root', tokens: {}, css: '', metadata: {},
-          nodes: { root: { id: 'root', type: 'element', tag: 'main', className: 'min-h-screen p-8', attrs: {}, style: {}, metadata: {}, children: [] } },
+          nodes: { root: { id: 'root', type: 'element', tag: 'main', className: typeof rootClassName === 'string' ? rootClassName : 'min-h-screen p-8', attrs: {}, style: {}, metadata: {}, children: [] } },
         };
       }
       return this._create({ document, actor, group, label: label ?? `create ${document.name}`, undoable: true });

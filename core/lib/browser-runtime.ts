@@ -215,7 +215,7 @@ export class BrowserRuntime {
       revision: this.revision,
       project: {
         file: this.file, format: 'divlet',
-        capabilities: { properties: true, settings: false, frames: true, saveAs: false, ...this.#capabilities },
+        capabilities: { styleEngine: this.#engine?.id ?? null, properties: true, settings: false, frames: true, saveAs: false, ...this.#capabilities },
         name: this.settings.name, version: this.settings.version, tokens: this.settings.tokens, css: this.settings.css, metadata: this.settings.metadata, outputDir: this.settings.outputDir, resources: this.#resources.map(item => ({ ...item })),
       },
       documents: [...this.documents.values()].map(entry => this.describe(entry)),
@@ -507,7 +507,7 @@ export class BrowserRuntime {
     return next;
   }
 
-  createArtboard({ name, width, height, x, y, from, expectedVersion, actor = 'user', group, label }: any = {}) {
+  createArtboard({ name, width, height, x, y, rootClassName, from, expectedVersion, actor = 'user', group, label }: any = {}) {
     return this.enqueue(async () => {
       const taken = new Set(this.documents.keys());
       const slug = String(name || (from ? `${this.getEntry(from).document.name} copy` : 'artboard')).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').replace(/^[^a-z]+/, '') || 'artboard';
@@ -532,7 +532,7 @@ export class BrowserRuntime {
           schemaVersion: 1, id, name: name || 'Untitled', version: 1,
           artboard: x != null && y != null ? { x, y, width: width ?? 1280, height: height ?? 800 } : this.freeSpot({ x: x ?? (Number.isFinite(rightmost) ? rightmost + 80 : 80), y: y ?? (Number.isFinite(top) ? top : 100), width: width ?? 1280, height: height ?? 800 }),
           rootId: 'root', tokens: {}, css: '', metadata: {},
-          nodes: { root: { id: 'root', type: 'element', tag: 'main', className: 'min-h-screen p-8', attrs: {}, style: {}, metadata: {}, children: [] } },
+          nodes: { root: { id: 'root', type: 'element', tag: 'main', className: typeof rootClassName === 'string' ? rootClassName : 'min-h-screen p-8', attrs: {}, style: {}, metadata: {}, children: [] } },
         };
       }
       return this._create({ document, actor, group, label: label ?? `create ${document.name}`, undoable: true });
