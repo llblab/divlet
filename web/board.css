@@ -251,21 +251,22 @@ body.has-sidebar .tab { border-color: transparent; border-radius: var(--radius-i
   .tab .icon { width: 12px; height: 12px; }
 }
 .tab .spinner { width: 10px; height: 10px; }
-/* Working / background update: a colour wave travels through the tab's icon first and then letter-by-letter across the label
-   itself — no surface overlay band, no spinner and zero layout shift. */
+/* Working / background update: a tight single-glyph colour wave travels through the tab's icon first and then letter-by-letter
+   across the label itself — accent on an inactive (muted) tab, inverted to muted on a selected (accent) tab — with no surface
+   overlay band, no spinner and zero layout shift. */
 body.agent-busy #open-agent :is(.tab-mark, .tab-ch) {
-  animation: tab-wave 1.55s ease-in-out infinite;
-  animation-delay: calc(var(--i, 0) * 70ms);
+  animation: tab-wave 1.4s ease-in-out infinite;
+  animation-delay: calc(var(--i, 0) * 85ms);
 }
 .tab.tab-wave-once :is(.tab-mark, .tab-ch) {
-  animation: tab-wave 0.85s ease-in-out 1;
-  animation-delay: calc(var(--i, 0) * 55ms);
+  animation: tab-wave 0.75s ease-in-out 1;
+  animation-delay: calc(var(--i, 0) * 75ms);
 }
-.tab.on :is(.tab-mark, .tab-ch) { --tab-wave-peak: color-mix(in srgb, var(--accent) 42%, var(--ink)); }
+.tab.on :is(.tab-mark, .tab-ch) { --tab-wave-peak: var(--muted); }
 @keyframes tab-wave {
   0%, 100% { color: inherit; }
-  35% { color: var(--tab-wave-peak, var(--accent)); }
-  70% { color: inherit; }
+  10% { color: var(--tab-wave-peak, var(--accent)); }
+  24% { color: inherit; }
 }
 @media (prefers-reduced-motion: reduce) {
   body.agent-busy #open-agent :is(.tab-mark, .tab-ch),

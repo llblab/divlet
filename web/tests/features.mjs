@@ -181,6 +181,8 @@ try {
       gap: Math.round(composer.getBoundingClientRect().top - plaque.getBoundingClientRect().bottom),
       spinner: document.querySelectorAll('#agent-busy, #agent .agent-status .spinner').length,
       tabBackgroundImage: getComputedStyle(tab).backgroundImage,
+      wavePeakActive: getComputedStyle(tab.querySelector('.tab-ch')).getPropertyValue('--tab-wave-peak').trim(),
+      mutedVar: getComputedStyle(document.documentElement).getPropertyValue('--muted').trim(),
       waveParts,
       ariaBusy: tab.getAttribute('aria-busy'),
       hint: document.querySelector('#agent .ask-hint').textContent,
@@ -191,6 +193,7 @@ try {
   assert.ok(busyUi.gap >= 0 && busyUi.gap <= 12, `the plaque sits right above the composer (${busyUi.gap}px)`);
   assert.equal(busyUi.spinner, 1, 'the only spinner is the plaque\'s own');
   assert.equal(busyUi.tabBackgroundImage, 'none', 'the tab has no background overlay sweep');
+  assert.equal(busyUi.wavePeakActive, busyUi.mutedVar, 'an active (accent) tab inverts its wave peak to the muted colour');
   assert.equal(busyUi.waveParts.length, 6, 'icon plus each letter of Agent participates in the wave');
   assert.ok(busyUi.waveParts.every(part => part.name === 'tab-wave'), 'every glyph animates with tab-wave');
   assert.ok(busyUi.waveParts.every((part, i) => i === 0 || part.delay > busyUi.waveParts[i - 1].delay), 'the wave travels from icon across each letter in order');
