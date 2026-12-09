@@ -1,4 +1,4 @@
-// The folded-sidebar plaque keeps progress, elapsed time and Stop on one footer row without duplicating its live node.
+// The activity plaque keeps spinner, single-line ellipsized activity text, elapsed time and Stop on one row without duplicating its live node.
 import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, rm } from 'node:fs/promises';
 import os from 'node:os';
@@ -28,7 +28,18 @@ try {
     if (!await page.locator('#agent').isVisible()) await page.locator('#open-agent').click();
     const plaque = await page.locator('.agent-status').elementHandle();
     assert.equal(await plaque.evaluate(node => node.parentElement.id), 'agent');
-    assert.equal(await plaque.evaluate(node => getComputedStyle(node.querySelector('.spinner')).gridRowStart), '1', 'the open-panel indicator keeps its existing placement');
+    const openRow = await plaque.evaluate(card => {
+      const spinner = card.querySelector('.spinner'), text = card.querySelector('.agent-status-text'), time = card.querySelector('time'), stop = card.querySelector('.ask-stop');
+      const a = spinner.getBoundingClientRect(), t = text.getBoundingClientRect(), b = time.getBoundingClientRect(), c = stop.getBoundingClientRect();
+      const center = box => (box.top + box.bottom) / 2;
+      return {
+        aligned: Math.abs(center(a) - center(t)) < 2 && Math.abs(center(a) - center(b)) < 2 && Math.abs(center(b) - center(c)) < 2,
+        ordered: a.right <= t.left + 1 && t.right <= b.left + 1 && b.right <= c.left + 1,
+        noPrefix: !text.textContent.startsWith('Agent ·'),
+        ellipsis: getComputedStyle(text).textOverflow === 'ellipsis' && getComputedStyle(text).whiteSpace === 'nowrap',
+      };
+    });
+    assert.deepEqual(openRow, { aligned: true, ordered: true, noPrefix: true, ellipsis: true }, `${width}px/${size}% open single-row plaque`);
     await page.locator('#open-agent').click();
     await page.locator('#agent-status-dock > .agent-status').waitFor();
     // Closing the phone sheet reveals a wrapped dock; take the baseline only after its ResizeObserver publishes that height.
@@ -39,48 +50,48 @@ try {
       return measured > 0 && measured === Math.round(dock.getBoundingClientRect().height / scale);
     });
     const tabs = await page.locator('#side-tabs').boundingBox();
-    const footer = async label => {
+    const singleRow = async label => {
       const result = await plaque.evaluate(card => {
         const spinner = card.querySelector('.spinner'), time = card.querySelector('time'), stop = card.querySelector('.ask-stop'), text = card.querySelector('.agent-status-text');
-        const spin = getComputedStyle(spinner), words = getComputedStyle(text);
+        const words = getComputedStyle(text);
         const a = spinner.getBoundingClientRect(), b = time.getBoundingClientRect(), c = stop.getBoundingClientRect(), t = text.getBoundingClientRect(), r = card.getBoundingClientRect();
         const center = box => (box.top + box.bottom) / 2;
         return {
-          row: spin.gridRowStart, column: spin.gridColumnStart,
-          aligned: Math.abs(center(a) - center(b)) < 1 && Math.abs(center(b) - center(c)) < 1,
-          ordered: a.right <= b.left + 1 && b.right <= c.left + 1,
-          below: t.bottom <= Math.min(a.top, b.top, c.top) + 1,
-          fullTextWidth: words.gridColumnStart === '1' && words.gridColumnEnd === '-1',
-          contained: r.left >= 0 && r.right <= innerWidth + 1 && r.top >= 0 && c.bottom <= r.bottom,
+          aligned: Math.abs(center(a) - center(t)) < 2 && Math.abs(center(a) - center(b)) < 2 && Math.abs(center(b) - center(c)) < 2,
+          ordered: a.right <= t.left + 1 && t.right <= b.left + 1 && b.right <= c.left + 1,
+          noPrefix: !text.textContent.startsWith('Agent ·'),
+          ellipsis: words.textOverflow === 'ellipsis' && words.whiteSpace === 'nowrap' && words.overflowX === 'hidden',
+          contained: r.left >= 0 && r.right <= innerWidth + 1 && r.top >= 0 && c.bottom <= r.bottom + 1,
           one: document.querySelectorAll('.agent-status').length === 1 && document.querySelectorAll('.ask-stop').length === 1,
-          readable: /^\d+:\d{2}$/.test(time.textContent) && time.scrollWidth <= time.clientWidth + 1 && text.scrollWidth <= text.clientWidth + 1,
+          readable: /^\d+:\d{2}$/.test(time.textContent) && time.scrollWidth <= time.clientWidth + 1,
         };
       });
-      assert.deepEqual(result, { row: '3', column: '1', aligned: true, ordered: true, below: true, fullTextWidth: true, contained: true, one: true, readable: true }, `${width}px/${size}% ${label}`);
+      assert.deepEqual(result, { aligned: true, ordered: true, noPrefix: true, ellipsis: true, contained: true, one: true, readable: true }, `${width}px/${size}% ${label}`);
     };
-    await footer('wrapped activity');
+    await singleRow('activity');
     if (width === 390 && size === 200) await page.locator('#agent-status-dock > .agent-status').screenshot({ path: 'artifacts/agent-status-footer-390-200.png' });
+    const heightBeforeLong = (await plaque.boundingBox()).height;
     runtime.setAgent({ activity: 'processing_'.repeat(500) });
     await page.waitForFunction(() => document.querySelector('.agent-status-text').textContent.includes('processing_'));
-    await footer('scrolling unbroken activity');
-    assert.ok(await page.locator('.agent-status-text').evaluate(node => node.scrollHeight > node.clientHeight), 'long activity scrolls above the footer');
+    await singleRow('ellipsized unbroken activity');
+    assert.ok(await page.locator('.agent-status-text').evaluate(node => node.scrollWidth > node.clientWidth), 'long activity clips with ellipsis on one row');
+    assert.ok(Math.abs((await plaque.boundingBox()).height - heightBeforeLong) < 1, 'long activity never grows the single-row plaque');
     assert.deepEqual(await page.locator('#side-tabs').boundingBox(), tabs, 'activity does not move the tabs');
     runtime.setAgent({ activity });
     await page.waitForFunction(() => document.querySelector('.agent-status-text').textContent.includes('Adding orange accents'));
     await page.locator('#open-agent').click();
     assert.equal(await plaque.evaluate(node => node.parentElement.id), 'agent', 'opening returns the same plaque');
-    assert.equal(await plaque.evaluate(node => getComputedStyle(node.querySelector('.spinner')).gridRowStart), '1');
     await page.locator('#open-agent').click();
     if (width === 1500 && size === 200) {
       const stopped = once(runtime, 'stop');
       await page.getByRole('button', { name: 'Stop the agent', exact: true }).focus();
       await page.keyboard.press('Enter');
-      await page.waitForFunction(() => document.querySelector('.agent-status-text').textContent.includes('stopping'));
+      await page.waitForFunction(() => document.querySelector('.agent-status-text').textContent === 'stopping…');
       await stopped;
       assert.equal(stops, 1);
-      await footer('stopping');
+      await singleRow('stopping');
     }
-    checks.push(`${width}px/${size}%: aligned footer, full-width text, scroll, stable tabs and one movable plaque`);
+    checks.push(`${width}px/${size}%: single-row spinner + ellipsized activity + time + Stop, stable tabs and one movable plaque`);
     await context.close();
   }
   assert.deepEqual(errors, []);

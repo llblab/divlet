@@ -164,13 +164,20 @@ try {
   // One busy place, above the box; the tab shows the work as an in-label colour wave (icon then letters), no overlay or spinner.
   const busyUi = await page.evaluate(() => {
     const plaque = document.querySelector('#agent .agent-status'), composer = document.querySelector('#agent .agent-composer'), tab = document.querySelector('#open-agent');
-    const grid = getComputedStyle(plaque), stop = plaque.querySelector('.ask-stop'), position = getComputedStyle(stop);
+    const spinner = plaque.querySelector('.spinner'), text = plaque.querySelector('.agent-status-text'), time = plaque.querySelector('time'), stop = plaque.querySelector('.ask-stop');
+    const a = spinner.getBoundingClientRect(), t = text.getBoundingClientRect(), b = time.getBoundingClientRect(), c = stop.getBoundingClientRect();
+    const center = box => (box.top + box.bottom) / 2;
     const waveParts = [...tab.querySelectorAll('.tab-mark, .tab-ch')].map(node => {
       const style = getComputedStyle(node);
       return { name: style.animationName, delay: parseFloat(style.animationDelay) };
     });
     return {
-      grid: { display: grid.display, columns: grid.gridTemplateColumns.split(' ').length, rows: grid.gridTemplateRows.split(' ').length, stopColumn: position.gridColumnStart, stopRow: position.gridRowStart },
+      row: {
+        aligned: Math.abs(center(a) - center(t)) < 2 && Math.abs(center(a) - center(b)) < 2 && Math.abs(center(b) - center(c)) < 2,
+        ordered: a.right <= t.left + 1 && t.right <= b.left + 1 && b.right <= c.left + 1,
+        text: text.textContent,
+        ellipsis: getComputedStyle(text).textOverflow === 'ellipsis' && getComputedStyle(text).whiteSpace === 'nowrap',
+      },
       gap: Math.round(composer.getBoundingClientRect().top - plaque.getBoundingClientRect().bottom),
       spinner: document.querySelectorAll('#agent-busy, #agent .agent-status .spinner').length,
       tabBackgroundImage: getComputedStyle(tab).backgroundImage,
@@ -180,7 +187,7 @@ try {
       label: document.querySelector('#open-agent .tool-label').textContent,
     };
   });
-  assert.deepEqual(busyUi.grid, { display: 'grid', columns: 5, rows: 3, stopColumn: '5', stopRow: '3' }, 'the activity plaque is a 5×3 grid with Stop in its bottom-right cell');
+  assert.deepEqual(busyUi.row, { aligned: true, ordered: true, text: 'editing “A space for ideas”', ellipsis: true }, 'the activity plaque is one row: spinner, activity text (no Agent · prefix, ellipsized), elapsed time and Stop');
   assert.ok(busyUi.gap >= 0 && busyUi.gap <= 12, `the plaque sits right above the composer (${busyUi.gap}px)`);
   assert.equal(busyUi.spinner, 1, 'the only spinner is the plaque\'s own');
   assert.equal(busyUi.tabBackgroundImage, 'none', 'the tab has no background overlay sweep');

@@ -6,6 +6,7 @@ Implemented product outcomes live here. Contributor constraints are in [AGENTS.m
 
 - **Live updates in Expand.** Viewing a frame in Expand now stays live as edits land from an agent, the project or another client, including navigated sibling frames and `#expanded-title` renames, while keeping the editor MessagePort retired on read-only browsing pages and leaving external raw HTML pages untouched (`core/lib/server.ts`, `web/board.js`, `web/lib/canvas.js`, `core/tests/server.test.js`, `web/tests/fullscreen.mjs`).
 - **In-label colour wave on sidebar tabs.** Agent activity now travels through the tab's icon and each letter of its label instead of sweeping a surface overlay band, and background updates to History trigger one matching wave without popping an unread counter capsule that shifts the tab (`web/board.css`, `web/board.js`, `web/lib/sidebar.js`, `web/lib/activity.js`, `web/tests/features.mjs`).
+- **Single-row agent activity plaque.** The activity plaque (both above the composer and docked above the folded sidebar tabs) now sits on one row: spinner, activity text directly beside it without the `Agent · ` prefix (`text-overflow: ellipsis` on overflow with full text on hover), elapsed time and Stop (`web/board.css`, `web/lib/ask.js`, `AGENTS.md`, `web/tests/agent-status.mjs`, `web/tests/features.mjs`, `web/tests/fluid.mjs`).
 
 ## 4.1.0 — Semantic project memory
 

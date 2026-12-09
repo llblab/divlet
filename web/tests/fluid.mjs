@@ -141,16 +141,19 @@ try {
           assert.ok(contextGap.contained && contextGap.gap >= 4, `${mode} context stays above the input at ${width}px/${size}%: ${JSON.stringify(contextGap)}`);
         }
         const activity = await page.evaluate(() => {
-          const card = document.querySelector('.agent-status'), stop = card.querySelector('.ask-stop'), time = card.querySelector('time'), text = card.querySelector('.agent-status-text');
-          const grid = getComputedStyle(card), position = getComputedStyle(stop), b = card.getBoundingClientRect(), s = stop.getBoundingClientRect(), t = text.getBoundingClientRect(), clock = time.getBoundingClientRect();
-          const scale = b.width / card.offsetWidth, panel = document.querySelector('#sidebar').getBoundingClientRect();
-          return { grid: grid.display, columns: grid.gridTemplateColumns.split(' ').length, rows: grid.gridTemplateRows.split(' ').length, column: position.gridColumnStart, row: position.gridRowStart,
-            corner: Math.abs(b.right - s.right - parseFloat(grid.paddingRight) * scale) < 1.5 && Math.abs(b.bottom - s.bottom - parseFloat(grid.paddingBottom) * scale) < 1.5,
-            separate: t.bottom <= s.top + 1 && clock.right <= s.left + 1,
+          const card = document.querySelector('.agent-status'), spinner = card.querySelector('.spinner'), stop = card.querySelector('.ask-stop'), time = card.querySelector('time'), text = card.querySelector('.agent-status-text');
+          const a = spinner.getBoundingClientRect(), t = text.getBoundingClientRect(), clock = time.getBoundingClientRect(), s = stop.getBoundingClientRect(), panel = document.querySelector('#sidebar').getBoundingClientRect();
+          const center = box => (box.top + box.bottom) / 2;
+          return {
+            aligned: Math.abs(center(a) - center(t)) < 2 && Math.abs(center(a) - center(clock)) < 2 && Math.abs(center(clock) - center(s)) < 2,
+            ordered: a.right <= t.left + 1 && t.right <= clock.left + 1 && clock.right <= s.left + 1,
+            noPrefix: !text.textContent.startsWith('Agent ·'),
+            ellipsis: getComputedStyle(text).textOverflow === 'ellipsis' && getComputedStyle(text).whiteSpace === 'nowrap',
             reachable: s.top >= panel.top && s.bottom <= panel.bottom,
-            clock: /^\d+:\d{2}$/.test(time.textContent) && time.scrollWidth <= time.clientWidth + 1 };
+            clock: /^\d+:\d{2}$/.test(time.textContent) && time.scrollWidth <= time.clientWidth + 1,
+          };
         });
-        assert.deepEqual(activity, { grid: 'grid', columns: 5, rows: 3, column: '5', row: '3', corner: true, separate: true, reachable: true, clock: true }, `activity grid at ${width}px/${size}%`);
+        assert.deepEqual(activity, { aligned: true, ordered: true, noPrefix: true, ellipsis: true, reachable: true, clock: true }, `activity row at ${width}px/${size}%`);
         const panelWidth = await page.locator('#sidebar').evaluate(node => node.getBoundingClientRect().width);
         await page.locator('#open-agent').click();
         await page.locator('#agent-status-dock > .agent-status').waitFor();
@@ -169,10 +172,10 @@ try {
               viewport: b.top >= 0 && b.left >= 0 && b.right <= innerWidth + 1 && b.bottom <= innerHeight,
               stop: s.top >= b.top && s.bottom <= b.bottom && s.left >= b.left && s.right <= b.right && !!hit?.closest('.ask-stop'),
               one: document.querySelectorAll('.agent-status').length === 1 && document.querySelectorAll('.ask-stop').length === 1,
-              wrap: text.scrollWidth <= text.clientWidth + 1,
+              ellipsis: getComputedStyle(text).textOverflow === 'ellipsis' && getComputedStyle(text).whiteSpace === 'nowrap',
             };
           }, panelWidth);
-          assert.deepEqual(result, { width: true, above: true, viewport: true, stop: true, one: true, wrap: true }, `${label}: floating activity at ${width}px/${size}%`);
+          assert.deepEqual(result, { width: true, above: true, viewport: true, stop: true, one: true, ellipsis: true }, `${label}: floating activity at ${width}px/${size}%`);
         };
         await floating('normal');
         await page.evaluate(async () => (await import('./lib/canvas.js')).openExpanded('welcome'));
@@ -182,8 +185,8 @@ try {
         runtime.setAgent({ activity: 'processing_'.repeat(500) });
         await page.waitForFunction(() => document.querySelector('.agent-status-text').textContent.includes('processing_'));
         await floating('long unbroken status');
-        const textOverflow = await page.locator('.agent-status-text').evaluate(node => ({ text: node.textContent.length, scroll: node.scrollHeight, client: node.clientHeight, card: node.parentElement.getBoundingClientRect().height, dock: node.parentElement.parentElement.getBoundingClientRect().height }));
-        assert.ok(textOverflow.scroll > textOverflow.client, `long activity scrolls inside the bounded plaque, not over Stop or the tabs: ${JSON.stringify(textOverflow)}`);
+        const textOverflow = await page.locator('.agent-status-text').evaluate(node => ({ text: node.textContent.length, scroll: node.scrollWidth, client: node.clientWidth }));
+        assert.ok(textOverflow.scroll > textOverflow.client, `long activity clips with ellipsis on one row, not over Stop or the tabs: ${JSON.stringify(textOverflow)}`);
         runtime.setAgent({ activity: activityText });
         await page.locator('#open-agent').click();
       }
@@ -192,9 +195,9 @@ try {
   }
   checks.push('inspector, layers, history, agent, shortcuts and palette never overflow sideways at 390px, 390px/200% and 820px; keys, counts, times and tags are never clipped');
   checks.push('numeric fields show their whole current/default values for element and artboard inspection, including at 200% UI size');
-  checks.push('long agent activity uses a 5×3 grid with a readable timer and Stop in the bottom-right corner, including phone/200%');
+  checks.push('agent activity stays on one row (spinner, ellipsized text without Agent · prefix, timer and Stop), including phone/200%');
   checks.push('tab icons stay left of complete labels with unclipped counters, open/folded and phone/200%; context text stays separate from the prompt');
-  checks.push('folded activity matches the remembered sidebar width above unmoved tabs, with one reachable Stop, bounded long-text scrolling and phone inspector clearance at 100/200%');
+  checks.push('folded activity matches the remembered sidebar width above unmoved tabs, with one reachable Stop, single-row ellipsis and phone inspector clearance at 100/200%');
   assert.deepEqual(errors, []);
   console.log(JSON.stringify({ status: 'passed', checks }, null, 2));
 } finally { await browser?.close(); await runtime.close(); await rm(cwd, { recursive: true, force: true }); }

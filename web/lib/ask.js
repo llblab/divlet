@@ -327,7 +327,9 @@ function paintChip() {
   document.body.classList.toggle('agent-busy', !!state.busy);
   $('#open-agent').setAttribute('aria-busy', String(!!state.busy));
   if (!state.busy) return;
-  statusText.textContent = stopping ? 'Agent · stopping…' : `Agent · ${state.activity || 'working'}${state.queued ? ` · ${state.queued} queued` : ''}`;
+  const activity = stopping ? 'stopping…' : `${state.activity || 'working'}${state.queued ? ` · ${state.queued} queued` : ''}`;
+  statusText.textContent = activity;
+  statusText.dataset.tip = activity;
   statusTime.textContent = elapsed();
 }
 setInterval(() => { if (!status.hidden) statusTime.textContent = elapsed(); }, 1000);
