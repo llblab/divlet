@@ -209,8 +209,8 @@ try {
   }
   checks.push('values show their units (px) beside plain numbers');
 
-  // Chrome text is shown whole: long names wrap instead of ending in an ellipsis.
-  const truncated = await page.evaluate(() => [...document.querySelectorAll('.status .project, .crumb.home span, .panel-head .caption, .agent-status-text, .expanded-back #expanded-title, .bubble-about, .hover-badge span')]
+  // Chrome text is shown whole: long names wrap instead of ending in an ellipsis (the single-row agent activity plaque is an explicit exception).
+  const truncated = await page.evaluate(() => [...document.querySelectorAll('.status .project, .crumb.home span, .panel-head .caption, .expanded-back #expanded-title, .bubble-about, .hover-badge span')]
     .filter(node => getComputedStyle(node).textOverflow === 'ellipsis').map(node => node.className || node.id));
   assert.deepEqual(truncated, [], 'chrome toolbars never truncate their text with an ellipsis');
   checks.push('toolbar text wraps instead of ending in an ellipsis');
