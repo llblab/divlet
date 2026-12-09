@@ -24,6 +24,7 @@ import { readAssets, allocateAssetLeaf } from './assets.ts';
 import { readFont, FONT_LIMITS } from './font.ts';
 import { fontFaceRules } from './font-css.ts';
 import { captureFontCSS } from './capture.ts';
+import { capturePageScreenshot } from './screenshot.ts';
 import { assetReference } from './asset-reference.ts';
 import { canonicalMediaType } from './media-type.ts';
 import { readProject, writeProject, validateSettings, patchSettings, expandFrame, listComponents, instancesOf } from './project.ts';
@@ -267,7 +268,7 @@ export class DivletRuntime extends EventEmitter {
       outputDir: this.outputDir,
       url: this.url,
       revision: this.revision,
-      project: { file: this.projectPath, format: 'divlet', capabilities: { captureFonts: { maxBytes: MAX_PROJECT_BYTES }, styleEngine: styleEngineList()[0]?.id ?? null, properties: !this.diagnostics.has(this.projectPath), settings: !this.diagnostics.has(this.projectPath), frames: !this.diagnostics.has(this.projectPath), saveAs: !this.diagnostics.has(this.projectPath), ...(!this.diagnostics.has(this.projectPath) && !this.site ? { fontUpload: { maxBytes: FONT_LIMITS.bytes } } : {}) }, name: this.settings.name, version: this.settings.version, tokens: this.settings.tokens, css: this.settings.css, metadata: this.settings.metadata, outputDir: this.settings.outputDir, resources: this.resourceList() },
+      project: { file: this.projectPath, format: 'divlet', capabilities: { captureFonts: { maxBytes: MAX_PROJECT_BYTES }, screenshot: true, styleEngine: styleEngineList()[0]?.id ?? null, properties: !this.diagnostics.has(this.projectPath), settings: !this.diagnostics.has(this.projectPath), frames: !this.diagnostics.has(this.projectPath), saveAs: !this.diagnostics.has(this.projectPath), ...(!this.diagnostics.has(this.projectPath) && !this.site ? { fontUpload: { maxBytes: FONT_LIMITS.bytes } } : {}) }, name: this.settings.name, version: this.settings.version, tokens: this.settings.tokens, css: this.settings.css, metadata: this.settings.metadata, outputDir: this.settings.outputDir, resources: this.resourceList() },
       documents: [...this.documents.values()].map(entry => this.describe(entry)),
       diagnostics: [...this.diagnostics.values()],
       selection: structuredClone(this.selection),
@@ -344,6 +345,33 @@ export class DivletRuntime extends EventEmitter {
   render(id) {
     const entry = this.getEntry(id);
     return { documentId: id, version: entry.document.version, render: entry.render, html: entry.previewHtml ?? entry.html };
+  }
+
+  /** Render a bounded PNG screenshot of one frame from its live board `viewUrl`, verifying render version stability. */
+  async captureScreenshot({ documentId, width, height, fullPage = false } = {}) {
+    const entry = this.getEntry(documentId || this.selection.ids[0] || this.documents.keys().next().value);
+    const id = entry.document.id;
+    const expectedRender = entry.render;
+    const viewUrl = this.url ? this.describe(entry).viewUrl : null;
+    if (!viewUrl) fail('CAPTURE_UNAVAILABLE', 'Visual screenshot capture requires a running board server.');
+    const shot = await capturePageScreenshot({
+      url: viewUrl,
+      width: width ?? Math.round(entry.document.artboard.width),
+      height: height ?? Math.round(entry.document.artboard.height),
+      fullPage: !!fullPage,
+    });
+    const after = this.documents.get(id);
+    if (!after || after.render !== expectedRender) fail('STALE_PREVIEW', 'The frame changed during screenshot capture; capture again.');
+    return {
+      documentId: id,
+      version: after.document.version,
+      render: after.render,
+      viewport: { width: shot.width, height: shot.height },
+      fullPage: shot.fullPage,
+      mimeType: shot.mimeType,
+      bytes: shot.buffer.byteLength,
+      image: { type: 'image', mimeType: shot.mimeType, data: shot.buffer.toString('base64') },
+    };
   }
 
   /** Byte-bearing snapshot preparation is explicit and render-guarded, never part of ordinary state/model reads. */

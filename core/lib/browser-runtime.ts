@@ -215,7 +215,7 @@ export class BrowserRuntime {
       revision: this.revision,
       project: {
         file: this.file, format: 'divlet',
-        capabilities: { styleEngine: this.#engine?.id ?? null, properties: true, settings: false, frames: true, saveAs: false, ...this.#capabilities },
+        capabilities: { screenshot: false, styleEngine: this.#engine?.id ?? null, properties: true, settings: false, frames: true, saveAs: false, ...this.#capabilities },
         name: this.settings.name, version: this.settings.version, tokens: this.settings.tokens, css: this.settings.css, metadata: this.settings.metadata, outputDir: this.settings.outputDir, resources: this.#resources.map(item => ({ ...item })),
       },
       documents: [...this.documents.values()].map(entry => this.describe(entry)),
@@ -272,6 +272,10 @@ export class BrowserRuntime {
     if (view === 'nodes') return { documentId: entry.document.id, version: entry.document.version, nodes: inspectDocument(entry.document, { ids, query, depth, limit }, { limits: LIMITS }) };
     if (view === 'preview') return { documentId: entry.document.id, version: entry.document.version, observation: clone(this.observations.get(entry.document.id) || null) };
     fail('INVALID_VIEW', `Unknown read view: ${view}`);
+  }
+
+  captureScreenshot(): Promise<never> {
+    fail('CAPTURE_UNAVAILABLE', 'Visual screenshot capture is only available on the local Node host.');
   }
 
   /** The preview page of one frame (no bridge: the composition injects its own preview channel). */

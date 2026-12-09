@@ -179,6 +179,22 @@ export function compactEditResult(result: any): any {
   return { ...result, changedNodeIds: preview, changedNodeCount: result.changedNodeIds.length, changedNodeIdsTruncated: true };
 }
 
+/** Shape any agent tool result into content blocks, lifting a raster `image` payload into a native image block. */
+export function toolContent(value: unknown): { content: Array<{ type: 'text'; text: string } | { type: 'image'; data: string; mimeType: string }>; details: unknown } {
+  const shown = forAgent(value) as Record<string, any> | null;
+  if (shown && typeof shown === 'object' && shown.image && shown.image.type === 'image' && typeof shown.image.data === 'string' && typeof shown.image.mimeType === 'string') {
+    const { image, ...meta } = shown;
+    return {
+      content: [
+        { type: 'text', text: JSON.stringify(meta, null, 2) },
+        { type: 'image', data: image.data, mimeType: image.mimeType },
+      ],
+      details: meta,
+    };
+  }
+  return { content: [{ type: 'text', text: JSON.stringify(shown, null, 2) }], details: shown };
+}
+
 /** Rename document → frame in tool results, leaving user data (node maps, metadata…) untouched. */
 export function forAgent(value: unknown, key?: string): unknown {
   if (Array.isArray(value)) return value.map(item => forAgent(item));
@@ -249,7 +265,7 @@ export function outlineOf(model: any, bytes: number): Record<string, unknown> {
 
 /* ---- the tools ------------------------------------------------------------------------------------ */
 
-const VIEWS = ['project', 'frame', 'nodes', 'components', 'selection', 'preview', 'diagnostics', 'site', 'history'];
+const VIEWS = ['project', 'frame', 'nodes', 'components', 'selection', 'preview', 'screenshot', 'diagnostics', 'site', 'history'];
 const FRAME_ACTIONS = ['create', 'duplicate', 'delete', 'fitHeight'];
 const EDIT_OPS = ['insert', 'replace', 'move', 'duplicate', 'remove', 'text', 'wrap', 'unwrap', 'detach', 'rename'];
 
@@ -313,7 +329,7 @@ export const TOOLS: Tool[] = [
     aliases: ['read_divlet'],
     title: 'Read divlet',
     kind: 'runtime',
-    description: 'Read the project. view:project (default) lists frames with versions and sizes, which frames provide the components each one uses (view:components lists the components) and the shared state; view:frame returns one frame model; view:nodes returns nodes of a frame (ids, query, depth, limit) with parent and ancestors; view:components lists every component as "frameId/nodeId" with its name, the text node IDs an instance can override and where it is used; view:selection is what the user selected on the board; view:preview is measured geometry of the rendered page (node rects, overflow flags, contentHeight); view:history is the action log (since = sequence number); view:diagnostics lists file problems; view:site describes the Markdown site (route = one composed page). Read a frame before patching it.',
+    description: 'Read the project. view:project (default) lists frames with versions and sizes, which frames provide the components each one uses (view:components lists the components) and the shared state; view:frame returns one frame model; view:nodes returns nodes of a frame (ids, query, depth, limit) with parent and ancestors; view:components lists every component as "frameId/nodeId" with its name, the text node IDs an instance can override and where it is used; view:selection is what the user selected on the board; view:preview is measured geometry of the rendered page (node rects, overflow flags, full-frame issues, contentHeight; supports ids, depth, issuesOnly, wait); view:screenshot renders a PNG capture of the frame from its live board URL (optional width, height, full for fullPage) when a local renderer is available; view:history is the action log (since = sequence number); view:diagnostics lists file problems; view:site describes the Markdown site (route = one composed page). Read a frame before patching it.',
     snippet: 'Inspect frames, nodes, components, the user selection and rendered geometry.',
     parameters: {
       projectId: optional(S.string()),
@@ -327,10 +343,18 @@ export const TOOLS: Tool[] = [
       limit: optional(S.integer({ minimum: 1, maximum: 100 })),
       issuesOnly: optional(S.boolean({ description: 'For view:preview: return viewport/content metrics and full-frame overflow issues without the nodes array.' })),
       wait: optional(S.boolean({ description: 'For view:preview: wait briefly (up to 2s) for a live board to report the current frame version before returning.' })),
-      full: optional(S.boolean({ description: 'For view:frame: return the whole model even when the frame is large (otherwise a large frame comes back as an outline).' })),
+      width: optional(S.integer({ minimum: 1, maximum: 4096, description: 'For view:screenshot: viewport width in CSS px (defaults to the frame artboard width).' })),
+      height: optional(S.integer({ minimum: 1, maximum: 4096, description: 'For view:screenshot: viewport height in CSS px (defaults to the frame artboard height).' })),
+      full: optional(S.boolean({ description: 'For view:frame: return the whole model even when the frame is large; for view:screenshot: capture the full scrollable page.' })),
     },
     async run({ runtime }: ToolContext, params: any) {
-      const { projectId, frameId, view, full, issuesOnly, wait, ...query } = params;
+      const { projectId, frameId, view, full, issuesOnly, wait, width, height, ...query } = params;
+      if (view === 'screenshot') {
+        if (typeof runtime.captureScreenshot !== 'function') {
+          throw Object.assign(new Error('Visual screenshot capture is unavailable on this host.'), { code: 'CAPTURE_UNAVAILABLE' });
+        }
+        return runtime.captureScreenshot({ documentId: frameId, width, height, fullPage: !!full });
+      }
       if (view === 'preview' && wait && typeof runtime.waitForObservation === 'function') {
         await runtime.waitForObservation(frameId);
       }

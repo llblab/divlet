@@ -9,9 +9,10 @@ import path from 'node:path';
 import { Type } from 'typebox';
 import {
   LARGE_FRAME_BYTES, MAX_AGENT_CHANGED_IDS, S, compactComponents, compactEditResult, compactProject, declaredFontFamilies, forAgent, inputSchema, nullable, openView, optional,
-  createSession, outlineOf, propertySchema, runOnRuntime, shapePreview, toTypeBox, toolByName, toolList, toolNames,
+  createSession, outlineOf, propertySchema, runOnRuntime, shapePreview, toTypeBox, toolByName, toolContent, toolList, toolNames,
 } from '../lib/contract.ts';
 import { openRuntime } from '../lib/runtime.js';
+import { BrowserRuntime } from '../lib/browser-runtime.ts';
 import { findBoard, listBoards, registerBoard, unregisterBoard } from '../lib/boards.ts';
 
 test('one tool list, and every tool is described once', () => {
@@ -298,4 +299,31 @@ test('replace op, data-node-id naming and fitHeight work through the shared tool
   const fitted = await runOnRuntime('divlet_frame_manage', { action: 'fitHeight', frameId, expectedVersion: afterUndo.version }, runtime);
   assert.equal(runtime.read({ view: 'frame', documentId: frameId }).artboard.height, 1042);
   assert.equal(fitted.version, afterUndo.version + 1);
+});
+
+test('visual screenshot capture renders a live frame as an image content block and refuses on browser host', async t => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'divlet-shot-test-'));
+  const runtime = await openRuntime({ file: path.join(dir, 'project.divlet'), watch: false, createDemo: true });
+  t.after(async () => { await runtime.close(); await rm(dir, { recursive: true, force: true }); });
+
+  assert.equal(runtime.info().project.capabilities.screenshot, true);
+  const frameId = runtime.info().documents[0].id;
+  const shot = await runOnRuntime('divlet_read', { view: 'screenshot', frameId, width: 640, height: 400 }, runtime);
+  assert.equal(shot.documentId, frameId);
+  assert.equal(shot.version, 1);
+  assert.deepEqual(shot.viewport, { width: 640, height: 400 });
+  assert.equal(shot.mimeType, 'image/png');
+  assert.ok(shot.bytes > 100);
+  const blocks = toolContent(shot);
+  assert.equal(blocks.content.length, 2);
+  assert.equal(blocks.content[0].type, 'text');
+  assert.equal(blocks.content[1].type, 'image');
+  assert.equal(blocks.content[1].mimeType, 'image/png');
+  assert.equal(Buffer.from(blocks.content[1].data, 'base64').subarray(0, 4).toString('hex'), '89504e47');
+  assert.equal(JSON.parse(blocks.content[0].text).image, undefined, 'base64 bytes stay out of the JSON text block');
+  assert.equal(JSON.parse(blocks.content[0].text).frameId, frameId);
+
+  const browserRuntime = await BrowserRuntime.open({ file: 'demo.divlet', source: JSON.stringify({ schemaVersion: 1, name: 'Demo', version: 1, frames: [] }) });
+  assert.equal(browserRuntime.info().project.capabilities.screenshot, false);
+  await assert.rejects(() => runOnRuntime('divlet_read', { view: 'screenshot' }, browserRuntime), { code: 'CAPTURE_UNAVAILABLE' });
 });

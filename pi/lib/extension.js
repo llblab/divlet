@@ -8,7 +8,7 @@
 import path from 'node:path';
 import { Type } from 'typebox';
 import { fileURLToPath } from 'node:url';
-import { compactComponents, compactProject, createSession, forAgent, openView, toTypeBox, toolByName, toolList } from '@divlet/core/contract';
+import { compactComponents, compactProject, createSession, forAgent, openView, toTypeBox, toolByName, toolContent, toolList } from '@divlet/core/contract';
 import { makeHost, openRuntime } from '@divlet/core';
 
 // The skill belongs to the product, not to this adapter: it lives at the package root so any host can load it.
@@ -34,8 +34,8 @@ export default function divletExtension(pi) {
   const hubs = new Map();
   const opening = new Map();
   const seen = new Map();
-  /* Agents see one vocabulary, the one of the project file: frames (not documents). */
-  const reply = (value) => { const shown = forAgent(value); return { content: [{ type: 'text', text: JSON.stringify(shown, null, 2) }], details: shown }; };
+  /* Agents see one vocabulary, the one of the project file: frames (not documents), with native image blocks for screenshots. */
+  const reply = (value) => toolContent(value);
 
   /* Pi on the board: requests typed in the browser become user messages; the agent's
      state, current tool and final answer are mirrored back to every open board. */

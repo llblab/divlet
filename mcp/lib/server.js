@@ -10,15 +10,15 @@
  * Pi session, another MCP client or the CLI attaches to the same board instead of opening a second writer; when it does not own
  * the board, tool calls are forwarded to the owner over that board's token-scoped HTTP API.
  */
-import { createSession, forAgent, inputSchema, openView, toolList, S, optional } from '@divlet/core/contract';
+import { createSession, forAgent, inputSchema, openView, toolContent, toolList, S, optional } from '@divlet/core/contract';
 import { makeHost, openRuntime } from '@divlet/core';
 
 const PROTOCOL_VERSION = '2025-06-18';
 const SUPPORTED = new Set(['2024-11-05', '2025-03-26', '2025-06-18']);
 const SERVER_NAME = 'divlet';
 
-/** The result envelope every MCP tool call returns: the same agent vocabulary Pi uses, as text. */
-const answer = value => ({ content: [{ type: 'text', text: JSON.stringify(forAgent(value), null, 2) }] });
+/** The result envelope every MCP tool call returns: the same agent vocabulary Pi uses, with native image blocks for screenshots. */
+const answer = value => ({ content: toolContent(value).content });
 /** A domain refusal is a tool error, not a protocol error: the code and the message travel in the text. */
 const refusal = error => ({ content: [{ type: 'text', text: `${error.code || 'ERROR'}: ${error.message}${error.details ? `\n${JSON.stringify(error.details, null, 2)}` : ''}` }], isError: true });
 

@@ -111,10 +111,13 @@ Do not install or load `peen-bootstrap` just to use Divlet or to run its importe
    behavior and constraints, and that assumptions were not turned into requirements.
 
 Call `divlet_mark` before a long stretch of work so the board shows where you are. Marks end with your turn.
-For visual verification use `divlet_read view:preview`: `observation` must be **not null** and its `version` must equal the
-accepted frame `version`. Look for `overflowX`/`overflowY`, elements whose `rect.x + rect.width` exceeds `viewport.width`,
-and unexpected `contentHeight`. A stale version needs another read. `observation: null` means the frame isn't being measured;
-ask the user to show it rather than calling it clear. Check responsive widths on the same frame with `artboard.width`.
+For visual verification use `divlet_read view:preview` (pass `wait: true` after an edit to let the live board settle, and
+`issuesOnly: true` or `ids`/`depth` on dense frames): `observation` must be **not null** and its `version` must equal the
+accepted frame `version`. Check `issues`, `overflowX`/`overflowY`, elements whose `rect.x + rect.width` exceeds
+`viewport.width`, `truncated` and unexpected `contentHeight` (or run `divlet_frame_manage action:fitHeight`). A stale version
+needs another read. `observation: null` means the frame isn't being measured; ask the user to show it rather than calling it
+clear. When `project.capabilities.screenshot` is true, use `divlet_read view:screenshot` for pixel-accurate inspection of
+typography, spacing, contrast and CSS pseudo-elements. Check responsive widths on the same frame with `artboard.width`.
 
 ### Semantic project memory
 
