@@ -106,6 +106,14 @@ try {
   await page.waitForFunction(() => document.querySelectorAll('.artboard.selected').length === 1);
   await frame.waitForURL(originalView);
   assert.equal(await page.locator('#expanded-preview button').count(), 1, 'viewing has only the return control, no link/site enable switch');
+  // Live agent/runtime edits and renames reach the expanded browsing page without collapsing back to the board.
+  const expandedOriginal = runtime.read({ view: 'document', documentId: 'original' });
+  const expandedLabelText = expandedOriginal.nodes.label.children[0];
+  await runtime.patch({ documentId: 'original', expectedVersion: expandedOriginal.version, actor: 'agent', patch: { name: 'Original artboard (live)', nodes: { [expandedLabelText]: { content: 'Live update while expanded' } } } });
+  await frame.locator('#label').filter({ hasText: 'Live update while expanded' }).waitFor();
+  assert.equal(await page.locator('#expanded-title').textContent(), 'Original artboard (live)');
+  assert.equal(frame.url(), originalView);
+  assert.equal(await iframe.getAttribute('data-qa-identity'), 'original-frame', 'live reload keeps the expanded browsing iframe');
   await frame.getByRole('link', { name: 'Jump to details', exact: true }).click();
   await frame.waitForURL(originalView + '#details');
   assert.ok(await frame.locator('#details').evaluate(element => element.getBoundingClientRect().top < innerHeight), 'fragment navigation scrolls in the current public document');
@@ -113,6 +121,10 @@ try {
   await frame.getByRole('link', { name: 'Second page', exact: true }).press('Enter');
   await frame.waitForURL(secondView + '?from=expanded#second-target');
   await frame.getByRole('heading', { name: 'Second artboard content' }).waitFor();
+  const secondDoc = runtime.read({ view: 'document', documentId: 'second' });
+  await runtime.patch({ documentId: 'second', expectedVersion: secondDoc.version, actor: 'agent', patch: { nodes: { [secondDoc.nodes['second-target'].children[0]]: { content: 'Second artboard live update' } } } });
+  await frame.getByRole('heading', { name: 'Second artboard live update' }).waitFor();
+  assert.equal(frame.url(), secondView + '?from=expanded#second-target', 'live update preserves navigated sibling route and fragment');
   await frame.getByRole('link', { name: 'Back to original', exact: true }).click();
   await frame.waitForURL(originalView + '#details');
   assert.equal(await iframe.getAttribute('data-qa-identity'), 'original-frame', 'navigation keeps the same browsing iframe');
@@ -227,7 +239,7 @@ try {
   const secondCard = page.locator('.artboard[data-artboard-id="second"]');
   await secondCard.locator('.ab-expand').click();
   const secondFrame = secondCard.locator('iframe').contentFrame();
-  await secondFrame.getByRole('heading', { name: 'Second artboard content' }).waitFor();
+  await secondFrame.getByRole('heading', { name: 'Second artboard live update' }).waitFor();
   assert.equal(await secondCard.locator('iframe').getAttribute('sandbox'), 'allow-scripts');
   assert.equal(await secondFrame.locator('body').evaluate(() => innerWidth), 1400);
   await page.locator('#expanded-back').click();

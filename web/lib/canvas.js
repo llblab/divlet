@@ -866,6 +866,10 @@ window.addEventListener('message', event => {
   } else if (store.expanded?.entry === entry) {
     if (data.type === 'divlet:escape') closeExpanded();
     else if (data.type === 'divlet:site-ready' && store.state?.site) entry.iframe.contentWindow.postMessage({ type: 'divlet:site-state', site: { version: store.state.site.version } }, '*');
+    else if (data.type === 'divlet:browse-ready' && store.state?.documents) {
+      const renders = Object.fromEntries(store.state.documents.map(item => [item.id, item.render]));
+      entry.iframe.contentWindow.postMessage({ type: 'divlet:browse-state', renders }, '*');
+    }
   }
 });
 

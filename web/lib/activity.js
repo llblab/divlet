@@ -34,9 +34,10 @@ export function paintStatus() {
   const unsaved = documents().some(doc => Number.isInteger(doc.savedVersion) && doc.savedVersion < doc.version);
   const kind = store.connection !== 'connected' ? store.connection : diagnostics.length ? 'attention' : unsaved ? 'saving' : 'live';
   dot.dataset.kind = kind;
-  // The History button carries the count: issues in red, otherwise what Pi and files changed unseen.
-  diag.hidden = !diagnostics.length && !unread;
-  diag.textContent = diagnostics.length ? String(diagnostics.length) : String(Math.min(unread, 99));
+  // The History tab never shows an unread-update capsule (which would reflow its label); only diagnostics use the red badge,
+  // while unseen background changes trigger a one-shot in-label colour wave.
+  diag.hidden = !diagnostics.length;
+  diag.textContent = diagnostics.length ? String(diagnostics.length) : '';
   diag.classList.toggle('bad', diagnostics.length > 0);
   const count = documents().length;
   const text = { connecting: 'Connecting…', offline: 'Offline — reconnecting; the preview is kept', attention: `${diagnostics.length} issue${diagnostics.length === 1 ? '' : 's'} need attention`, saving: 'Saving…', live: `Live · all changes saved · ${count} artboard${count === 1 ? '' : 's'}` }[kind];
@@ -71,7 +72,7 @@ export function pushChange(change) {
   if (store.recent.some(item => item.seq === change.seq)) return;
   store.recent.push(change);
   if (store.recent.length > 300) store.recent.splice(0, store.recent.length - 300);
-  if (!isOpen() && change.actor !== 'user' && !CHAT.has(change.kind)) { unread++; paintStatus(); }
+  if (!isOpen() && change.actor !== 'user' && !CHAT.has(change.kind)) { unread++; paintStatus(); sidebar.pulseTabWave(historyButton); }
   render();
   chat.note(change);
 }

@@ -105,12 +105,25 @@ function siteBridge(initialVersion: number, eventsUrl: string, boardUrl: string)
   }
 }
 
-/** Read-only public pages never receive an editor channel or capability; only Escape returns to the owning canvas. */
-function browseBridge(): void {
+/** Read-only public pages never receive an editor channel or capability; Escape returns to the board and owned frame pages reload when their accepted render advances. */
+function browseBridge(frameId: string | null, initialRender: number): void {
   if (typeof parent === 'undefined' || parent === globalThis) return;
   addEventListener('keydown', (event: any) => {
     if (event.key === 'Escape') parent.postMessage({ type: 'divlet:escape' }, '*');
   });
+  if (!frameId || !Number.isInteger(initialRender)) return;
+  let reloading = false;
+  addEventListener('message', (event: any) => {
+    if (reloading || event.source !== parent || event.data?.type !== 'divlet:browse-state') return;
+    const renders = event.data.renders;
+    if (!renders || typeof renders !== 'object' || !Object.hasOwn(renders, frameId)) return;
+    const next = renders[frameId];
+    if (Number.isInteger(next) && next !== initialRender) {
+      reloading = true;
+      location.reload();
+    }
+  });
+  parent.postMessage({ type: 'divlet:browse-ready', documentId: frameId }, '*');
 }
 
 function sitePath(pathname: string): string {
@@ -292,7 +305,8 @@ export async function startServer(runtime: BoardApi, { port = 0 }: { port?: numb
         const extension = path.extname(name).toLowerCase();
         if (extension === '.html' || extension === '.htm') {
           const nonce = randomBytes(18).toString('base64');
-          const source = contents.toString(), helper = `<script nonce="${nonce}">;(${browseBridge.toString()})();</script>`;
+          const owner = [...(runtime.documents?.values() || [])].find((entry: any) => path.basename(entry.htmlPath) === name);
+          const source = contents.toString(), helper = `<script nonce="${nonce}">;(${browseBridge.toString()})(${JSON.stringify(owner ? owner.document.id : null)},${owner ? owner.render : 0});</script>`;
           // Anchor at the document boundary, not a body-like string in authored CSS, comments or scripts.
           const closing = /<\/body>(\s*<\/html>\s*)$/i;
           const html = closing.test(source) ? source.replace(closing, `${helper}</body>$1`) : source + helper;

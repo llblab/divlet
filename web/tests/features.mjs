@@ -161,15 +161,20 @@ try {
   await openAgent();
   await page.locator('#agent .agent-status:not([hidden])').waitFor();
   assert.match(await page.locator('#agent .agent-status-text').textContent(), /editing “A space for ideas”/);
-  // One busy place, above the box; the tab shows the work as a sweep over its own label instead of a spinner that shifts it.
+  // One busy place, above the box; the tab shows the work as an in-label colour wave (icon then letters), no overlay or spinner.
   const busyUi = await page.evaluate(() => {
     const plaque = document.querySelector('#agent .agent-status'), composer = document.querySelector('#agent .agent-composer'), tab = document.querySelector('#open-agent');
     const grid = getComputedStyle(plaque), stop = plaque.querySelector('.ask-stop'), position = getComputedStyle(stop);
+    const waveParts = [...tab.querySelectorAll('.tab-mark, .tab-ch')].map(node => {
+      const style = getComputedStyle(node);
+      return { name: style.animationName, delay: parseFloat(style.animationDelay) };
+    });
     return {
       grid: { display: grid.display, columns: grid.gridTemplateColumns.split(' ').length, rows: grid.gridTemplateRows.split(' ').length, stopColumn: position.gridColumnStart, stopRow: position.gridRowStart },
       gap: Math.round(composer.getBoundingClientRect().top - plaque.getBoundingClientRect().bottom),
       spinner: document.querySelectorAll('#agent-busy, #agent .agent-status .spinner').length,
-      sweep: getComputedStyle(tab).animationName,
+      tabBackgroundImage: getComputedStyle(tab).backgroundImage,
+      waveParts,
       ariaBusy: tab.getAttribute('aria-busy'),
       hint: document.querySelector('#agent .ask-hint').textContent,
       label: document.querySelector('#open-agent .tool-label').textContent,
@@ -178,9 +183,28 @@ try {
   assert.deepEqual(busyUi.grid, { display: 'grid', columns: 5, rows: 3, stopColumn: '5', stopRow: '3' }, 'the activity plaque is a 5×3 grid with Stop in its bottom-right cell');
   assert.ok(busyUi.gap >= 0 && busyUi.gap <= 12, `the plaque sits right above the composer (${busyUi.gap}px)`);
   assert.equal(busyUi.spinner, 1, 'the only spinner is the plaque\'s own');
-  assert.equal(busyUi.sweep, 'tab-sweep', 'the tab carries a sweeping highlight');
+  assert.equal(busyUi.tabBackgroundImage, 'none', 'the tab has no background overlay sweep');
+  assert.equal(busyUi.waveParts.length, 6, 'icon plus each letter of Agent participates in the wave');
+  assert.ok(busyUi.waveParts.every(part => part.name === 'tab-wave'), 'every glyph animates with tab-wave');
+  assert.ok(busyUi.waveParts.every((part, i) => i === 0 || part.delay > busyUi.waveParts[i - 1].delay), 'the wave travels from icon across each letter in order');
   assert.equal(busyUi.ariaBusy, 'true');
   assert.equal(busyUi.label, 'Agent', 'and the tab label is unchanged');
+  // A background agent change pulses the History tab once without showing an unread capsule or shifting its label.
+  const historyBefore = await page.locator('#open-history .tool-label').boundingBox();
+  const currentDoc = runtime.read({ view: 'frame', documentId: 'welcome' });
+  await runtime.patch({ documentId: 'welcome', expectedVersion: currentDoc.version, actor: 'agent', patch: { metadata: { tabWaveProbe: true } } });
+  await page.waitForFunction(() => document.querySelector('#open-history')?.classList.contains('tab-wave-once'));
+  const historyState = await page.evaluate(() => ({
+    badgeHidden: document.querySelector('#diag-count')?.hidden === true,
+    waveNames: [...document.querySelectorAll('#open-history :is(.tab-mark, .tab-ch)')].map(node => getComputedStyle(node).animationName),
+    iterations: [...document.querySelectorAll('#open-history :is(.tab-mark, .tab-ch)')].map(node => getComputedStyle(node).animationIterationCount),
+  }));
+  const historyAfter = await page.locator('#open-history .tool-label').boundingBox();
+  assert.equal(historyState.badgeHidden, true, 'background updates do not show an unread capsule on History');
+  assert.ok(historyState.waveNames.length === 8 && historyState.waveNames.every(name => name === 'tab-wave'), 'History icon and letters run the same wave');
+  assert.ok(historyState.iterations.every(count => count === '1'), 'History update wave runs once');
+  assert.ok(Math.abs(historyBefore.x - historyAfter.x) < 0.6 && Math.abs(historyBefore.y - historyAfter.y) < 0.6, 'History label never shifts on background updates');
+  await page.waitForFunction(() => !document.querySelector('#open-history')?.classList.contains('tab-wave-once'));
   assert.equal(/Pi is|syncing/.test(busyUi.hint), false, `the hint no longer repeats the busy state (${busyUi.hint})`);
   assert.equal(await page.locator('#ask-send').textContent(), 'Queue');
   const activityNode = await page.locator('.agent-status').elementHandle();

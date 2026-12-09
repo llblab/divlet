@@ -48,6 +48,8 @@ test('frame browsing serves the prepared public page without editor authority or
   const html = await response.text(), policy = response.headers.get('content-security-policy');
   assert.doesNotMatch(html, /<base\b|function previewBridge|divlet:connect|divlet:update|divlet-metadata/);
   assert.match(html, /divlet:escape/);
+  assert.match(html, /divlet:browse-ready/);
+  assert.match(html, /divlet:browse-state/);
   assert.ok(html.indexOf('divlet:escape') > html.lastIndexOf('</style>'), 'a literal closing-body string in authored CSS cannot swallow the Escape helper');
   assert.match(policy, /sandbox allow-scripts/);
   assert.match(policy, /script-src 'nonce-/);

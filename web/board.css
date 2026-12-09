@@ -236,7 +236,8 @@ body.has-sidebar .tab { border-color: transparent; border-radius: var(--radius-i
 .tab:hover { background: linear-gradient(var(--field-hover), var(--field-hover)), var(--solid); color: var(--ink); } /* opaque: a tab must not turn see-through on hover */
 .tab.on { background: var(--accent-soft); color: var(--accent); }
 .tab .icon { width: 15px; height: 15px; }
-.tab-mark { display: inline-flex; flex: none; align-items: center; }
+.tab-mark { display: inline-flex; flex: none; align-items: center; --i: 0; }
+.tab-ch { display: inline; }
 .tab-copy { display: flex; flex-wrap: wrap; align-items: center; min-width: 0; column-gap: 3px; }
 .tab .badge { position: static; flex: none; min-width: 14px; padding: 0 4px; font-size: 9.5px; line-height: 14px; pointer-events: none; }
 .tab .tool-label { flex: none; line-height: 16px; }
@@ -250,10 +251,27 @@ body.has-sidebar .tab { border-color: transparent; border-radius: var(--radius-i
   .tab .icon { width: 12px; height: 12px; }
 }
 .tab .spinner { width: 10px; height: 10px; }
-/* Working: a band sweeps across the tab, over the surface it already has. No spinner, so the label never shifts or runs out of
-   room, and the same shape works on the folded pills and inside the open panel's bar. */
-body.agent-busy #open-agent { background-image: linear-gradient(100deg, transparent 32%, color-mix(in srgb, var(--accent) 34%, transparent) 50%, transparent 68%); background-size: 55% 100%; background-repeat: no-repeat; animation: tab-sweep 1.9s linear infinite; }
-@keyframes tab-sweep { from { background-position: -110% 0, 0 0; } to { background-position: 210% 0, 0 0; } }
+/* Working / background update: a colour wave travels through the tab's icon first and then letter-by-letter across the label
+   itself — no surface overlay band, no spinner and zero layout shift. */
+body.agent-busy #open-agent :is(.tab-mark, .tab-ch) {
+  animation: tab-wave 1.55s ease-in-out infinite;
+  animation-delay: calc(var(--i, 0) * 70ms);
+}
+.tab.tab-wave-once :is(.tab-mark, .tab-ch) {
+  animation: tab-wave 0.85s ease-in-out 1;
+  animation-delay: calc(var(--i, 0) * 55ms);
+}
+.tab.on :is(.tab-mark, .tab-ch) { --tab-wave-peak: color-mix(in srgb, var(--accent) 42%, var(--ink)); }
+@keyframes tab-wave {
+  0%, 100% { color: inherit; }
+  35% { color: var(--tab-wave-peak, var(--accent)); }
+  70% { color: inherit; }
+}
+@media (prefers-reduced-motion: reduce) {
+  body.agent-busy #open-agent :is(.tab-mark, .tab-ch),
+  .tab.tab-wave-once :is(.tab-mark, .tab-ch) { animation: none; }
+  body.agent-busy #open-agent { color: var(--accent); }
+}
 .project { white-space: nowrap; font-weight: 500; } /* the brand word, never broken */
 .dot { width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--faint); transition: background .25s; }
 .dot[data-kind="live"] { background: var(--ok); }
@@ -355,7 +373,7 @@ body.is-expanded .resize-handle, body:has(> .boot-cover) .resize-handle, body:ha
 .change, .diag { align-items: flex-start; gap: 9px; width: 100%; padding: 7px 8px; border: 0; border-radius: var(--radius-inner); background: transparent; text-align: left; color: var(--ink); }
 .diag { display: flex; }
 /* Every history line is a point in time: its marker and metadata share one column, the change reads beside it. */
-.change { display: grid; grid-template-columns: var(--history-rail, 58px) minmax(0, 1fr); column-gap: 9px; align-items: start; }
+.change { display: grid; grid-template-columns: var(--history-rail, 48px) minmax(0, 1fr); column-gap: 9px; align-items: start; }
 /* The marker and the line's restorability share one narrow column, stacked: everything that is not the change itself lives
    there, so the change and its details have the rest of the list's width to wrap in. */
 /* Marker and badge end at the text's edge: the marker sits as close to the change it belongs to as the column allows. */

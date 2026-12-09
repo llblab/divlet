@@ -68,6 +68,43 @@ new ResizeObserver(() => {
   document.documentElement.style.setProperty('--agent-float-h', `${extra}px`);
 }).observe(footer);
 
+const waveTimers = new WeakMap();
+
+/** Split a tab's visible label into inline character spans so colour waves travel icon → letters without layout shift. */
+export function prepareTabWave(button) {
+  const label = button?.querySelector?.('.tool-label');
+  if (!label || label.querySelector('.tab-ch')) return;
+  const text = label.textContent || '';
+  const fragment = document.createDocumentFragment();
+  let index = 1;
+  for (const ch of text) {
+    const span = document.createElement('span');
+    span.className = 'tab-ch';
+    span.style.setProperty('--i', String(index++));
+    span.textContent = ch;
+    fragment.append(span);
+  }
+  label.replaceChildren(fragment);
+}
+
+/** Run one colour wave across a tab's icon and label glyphs, re-triggering cleanly on rapid updates. */
+export function pulseTabWave(button) {
+  if (!button?.classList) return;
+  clearTimeout(waveTimers.get(button));
+  button.classList.remove('tab-wave-once');
+  void button.offsetWidth;
+  button.classList.add('tab-wave-once');
+  const chars = button.querySelectorAll?.('.tab-ch');
+  const last = chars?.length ? chars[chars.length - 1] : null;
+  const finish = () => {
+    clearTimeout(waveTimers.get(button));
+    waveTimers.delete(button);
+    button.classList.remove('tab-wave-once');
+  };
+  last?.addEventListener('animationend', finish, { once: true });
+  waveTimers.set(button, setTimeout(finish, 1400));
+}
+
 /** Toggle a pane: opening it, switching to it, or folding the sidebar when it is already showing. */
 export function toggle(name) {
   if (isOpen(name)) close();

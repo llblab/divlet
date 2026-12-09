@@ -122,6 +122,7 @@ $('#status-dot').append(icon('divlet'));
 $('#open-layers .tab-mark').prepend(icon('layers'));
 $('#open-history .tab-mark').prepend(icon('clock'));
 $('#open-agent .tab-mark').prepend(icon('sparkle'));
+for (const id of ['#open-layers', '#open-history', '#open-agent']) sidebar.prepareTabWave($(id));
 $('#open-layers').addEventListener('click', () => sidebar.toggle('layers'));
 $('#open-history').addEventListener('click', () => sidebar.toggle('activity'));
 $('#open-agent').addEventListener('click', () => sidebar.toggle('agent'));
@@ -184,7 +185,12 @@ on('state', state => {
     if (!doc) canvas.closeExpanded({ reset: false });
     else {
       $('#expanded-title').textContent = store.expanded.title || doc.name || doc.id;
-      if (state.site) store.expanded.entry.iframe?.contentWindow.postMessage({ type: 'divlet:site-state', site: { version: state.site.version } }, '*');
+      const expandedWindow = store.expanded.entry.iframe?.contentWindow;
+      if (expandedWindow) {
+        if (state.site) expandedWindow.postMessage({ type: 'divlet:site-state', site: { version: state.site.version } }, '*');
+        const renders = Object.fromEntries(state.documents.map(item => [item.id, item.render]));
+        expandedWindow.postMessage({ type: 'divlet:browse-state', renders }, '*');
+      }
     }
   }
   const source = String(state.project?.file || '').replaceAll('\\', '/');
