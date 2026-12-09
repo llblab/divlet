@@ -9,8 +9,9 @@ import path from 'node:path';
 import { Type } from 'typebox';
 import {
   LARGE_FRAME_BYTES, MAX_AGENT_CHANGED_IDS, S, compactComponents, compactEditResult, compactProject, declaredFontFamilies, forAgent, inputSchema, nullable, openView, optional,
-  createSession, outlineOf, propertySchema, runOnRuntime, toTypeBox, toolByName, toolList, toolNames,
+  createSession, outlineOf, propertySchema, runOnRuntime, shapePreview, toTypeBox, toolByName, toolList, toolNames,
 } from '../lib/contract.ts';
+import { openRuntime } from '../lib/runtime.js';
 import { findBoard, listBoards, registerBoard, unregisterBoard } from '../lib/boards.ts';
 
 test('one tool list, and every tool is described once', () => {
@@ -198,4 +199,103 @@ test('the registry names one live owner per project and forgets dead ones', asyn
   }
   await writeFile(stateFile, JSON.stringify({ ...JSON.parse(await readFile(stateFile, 'utf8')), pid: 999999 }));
   assert.equal(await findBoard(file), null, 'a dead owner is not attachable');
+});
+
+test('preview observations report truncation, full-frame issues, filtering and settle wait', async t => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'divlet-obs-'));
+  const runtime = await openRuntime({ file: path.join(dir, 'project.divlet'), watch: false, createDemo: true });
+  t.after(async () => { await runtime.close(); await rm(dir, { recursive: true, force: true }); });
+  const id = runtime.info().documents[0].id;
+  const frame = runtime.read({ view: 'frame', documentId: id });
+  const render = runtime.getEntry(id).render;
+  // Simulate a dense page whose issue sits past the 300-node cap while a live client arrives asynchronously.
+  runtime.clients = 1;
+  setTimeout(() => {
+    runtime.setObservations({
+      documentId: id,
+      version: render,
+      totalNodes: 420,
+      truncated: true,
+      contentHeight: 980,
+      scrollHeight: 980,
+      nodes: [
+        { id: frame.rootId, rect: { x: 0, y: 0, width: 860, height: 980 }, overflowX: false, overflowY: false },
+        { id: 'hero', rect: { x: 20, y: 80, width: 500, height: 400 }, overflowX: false, overflowY: false },
+      ],
+      issues: [
+        { id: 'footer', rect: { x: 20, y: 920, width: 900, height: 30 }, overflowX: true, overflowY: false, exceedsViewport: true },
+      ],
+      totalIssues: 1,
+    });
+  }, 40);
+
+  const settled = await runOnRuntime('divlet_read', { view: 'preview', frameId: id, wait: true, issuesOnly: true }, runtime);
+  assert.equal(settled.observation.version, frame.version);
+  assert.equal(settled.observation.totalNodes, 420);
+  assert.equal(settled.observation.truncated, true);
+  assert.equal(settled.observation.nodes, undefined, 'issuesOnly omits the full nodes array');
+  assert.equal(settled.observation.issues.length, 1);
+  assert.equal(settled.observation.issues[0].id, 'footer');
+  assert.equal(settled.observation.issues[0].exceedsViewport, true);
+
+  const byId = await runOnRuntime('divlet_read', { view: 'preview', frameId: id, ids: ['hero'] }, runtime);
+  assert.deepEqual(byId.observation.nodes.map(n => n.id), ['hero']);
+  const byDepth = await runOnRuntime('divlet_read', { view: 'preview', frameId: id, depth: 0 }, runtime);
+  assert.deepEqual(byDepth.observation.nodes.map(n => n.id), [frame.rootId]);
+  assert.equal(shapePreview({ observation: null }, { issuesOnly: true }).observation, null);
+});
+
+test('replace op, data-node-id naming and fitHeight work through the shared tool contract', async t => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'divlet-ergo-'));
+  const runtime = await openRuntime({ file: path.join(dir, 'project.divlet'), watch: false, createDemo: false });
+  t.after(async () => { await runtime.close(); await rm(dir, { recursive: true, force: true }); });
+
+  const created = await runOnRuntime('divlet_frame_manage', { action: 'create', name: 'Matrix', width: 1200, height: 700, rootClassName: 'min-h-screen bg-white' }, runtime);
+  const frameId = created.documentId;
+  assert.equal(created.rootId, 'root');
+  assert.equal(runtime.read({ view: 'frame', documentId: frameId }).nodes.root.className, 'min-h-screen bg-white');
+
+  // Insert with explicit non-DOM data-node-id + separate DOM anchor id.
+  const inserted = await runOnRuntime('divlet_edit', {
+    frameId, expectedVersion: 1, label: 'Insert card',
+    op: { type: 'insert', parentId: 'root', html: '<section data-node-id="pricing-card" id="pricing" data-old="stale" class="p-4"><h2>Old</h2></section>' },
+  }, runtime);
+  assert.deepEqual(inserted.ids, ['pricing-card']);
+  const afterInsert = runtime.read({ view: 'frame', documentId: frameId });
+  assert.equal(afterInsert.nodes['pricing-card'].attrs.id, 'pricing', 'DOM anchor id stays intact when data-node-id names the node');
+  assert.equal(afterInsert.nodes['pricing-card'].attrs['data-node-id'], undefined, 'data-node-id is stripped from DOM attrs');
+
+  // Replace pricing-card in place reusing the exact same node ID, with zero leaked attributes.
+  const replaced = await runOnRuntime('divlet_edit', {
+    frameId, expectedVersion: afterInsert.version, label: 'Replace card',
+    op: { type: 'replace', id: 'pricing-card', html: '<article data-node-id="pricing-card" class="p-6"><p>New</p></article>' },
+  }, runtime);
+  assert.deepEqual(replaced.ids, ['pricing-card']);
+  const afterReplace = runtime.read({ view: 'frame', documentId: frameId });
+  assert.equal(afterReplace.nodes['pricing-card'].tag, 'article');
+  assert.equal(afterReplace.nodes['pricing-card'].attrs['data-old'], undefined, 'replaced node does not inherit old attrs');
+  assert.equal(afterReplace.nodes['pricing-card'].attrs.id, undefined, 'replaced node does not inherit old DOM id');
+  assert.deepEqual(afterReplace.nodes.root.children, ['pricing-card']);
+
+  // Undo restores the previous subtree cleanly.
+  await runOnRuntime('divlet_undo', { frameId }, runtime);
+  const afterUndo = runtime.read({ view: 'frame', documentId: frameId });
+  assert.equal(afterUndo.nodes['pricing-card'].tag, 'section');
+  assert.equal(afterUndo.nodes['pricing-card'].attrs['data-old'], 'stale');
+
+  // fitHeight refuses without a fresh observation, then resizes cleanly once observed.
+  await assert.rejects(
+    () => runOnRuntime('divlet_frame_manage', { action: 'fitHeight', frameId, expectedVersion: afterUndo.version }, runtime),
+    { code: 'STALE_PREVIEW' },
+  );
+  runtime.setObservations({
+    documentId: frameId,
+    version: runtime.getEntry(frameId).render,
+    contentHeight: 1042,
+    scrollHeight: 1042,
+    nodes: [{ id: 'root', rect: { x: 0, y: 0, width: 1200, height: 1042 }, overflowX: false, overflowY: false }],
+  });
+  const fitted = await runOnRuntime('divlet_frame_manage', { action: 'fitHeight', frameId, expectedVersion: afterUndo.version }, runtime);
+  assert.equal(runtime.read({ view: 'frame', documentId: frameId }).artboard.height, 1042);
+  assert.equal(fitted.version, afterUndo.version + 1);
 });

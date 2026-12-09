@@ -1118,16 +1118,16 @@ await this.importProject(project.settings, project.frames, hash);
       if (expectedVersion !== entry.document.version) fail('REVISION_CONFLICT', `Expected frame version ${entry.document.version}; received ${expectedVersion}. Read the frame again.`, { actualVersion: entry.document.version });
       this.assertWritable();
       const { patch, ids, removed, storedSnapshots } = operationPatch(entry.document, op, { frame: id => this.documents.get(id)?.document, usedBy: this.usedBy(documentId) });
-      if (op.type === 'insert' && op.html !== undefined) {
+      if ((op.type === 'insert' || op.type === 'replace') && op.html !== undefined) {
         // Clipboard/HTML fragments cannot borrow the receiver's asset namespace via CSS, srcset or compiler output.
-        const candidate = applyDocumentPatch(entry.document, patch);
-        const classes = [...new Set(Object.values(candidate.nodes).filter(node => !entry.document.nodes[node.id] && node.type === 'element').flatMap(node => node.className.split(/\s+/)).filter(Boolean))];
+        const candidate = storedSnapshots ? applyOperationPatch(entry.document, patch) : applyDocumentPatch(entry.document, patch);
+        const classes = [...new Set(Object.values(candidate.nodes).filter(node => node.type === 'element').flatMap(node => node.className.split(/\s+/)).filter(Boolean))];
         const css = await compileClasses({}, classes, PACKAGE_ROOT);
         const html = `<style>${css}</style>` + ids.map(nodeId => exportHtml(candidate, { nodeId })).join('\n');
         await buildStatic({ projectDir: this.projectDir, frames: new Map([['clipboard', html]]) });
       }
       const subject = (op.ids ?? [op.id ?? ids?.[0]]).filter(Boolean);
-      const verb = { remove: 'delete', duplicate: 'duplicate', move: 'move', insert: 'add', text: 'edit text of', wrap: 'wrap', unwrap: 'unwrap', detach: 'detach', rename: 'rename' }[op.type] ?? op.type;
+      const verb = { remove: 'delete', duplicate: 'duplicate', move: 'move', insert: 'add', replace: 'replace', text: 'edit text of', wrap: 'wrap', unwrap: 'unwrap', detach: 'detach', rename: 'rename' }[op.type] ?? op.type;
       const result = await this._patch({ documentId, expectedVersion, expectedRender, patch, actor, group, structural: storedSnapshots, label: label ?? `${verb} ${subject.slice(0, 3).join(', ')}${subject.length > 3 ? ` +${subject.length - 3}` : ''}`.trim() });
       return { ...result, ids: ids ?? [], removed: removed ?? [] };
     });
@@ -1620,18 +1620,55 @@ await this.importProject(project.settings, project.frames, hash);
     return this.info();
   }
 
-  setObservations({ documentId, version, nodes, contentHeight, scrollHeight }) {
+  waitForObservation(documentId, timeoutMs = 2000) {
+    const entry = this.getEntry(documentId || this.selection.ids[0] || this.documents.keys().next().value);
+    const id = entry.document.id;
+    const current = this.observations.get(id);
+    if (current?.render === entry.render || !this.clients) return Promise.resolve(current ?? null);
+    const ms = Math.min(5000, Math.max(50, Number(timeoutMs) || 2000));
+    return new Promise(resolve => {
+      let done = false;
+      const finish = () => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        this.off('observations', onObs);
+        resolve(this.observations.get(id) ?? null);
+      };
+      const onObs = observed => {
+        const latest = this.documents.get(id);
+        if (!latest || (observed.documentId === id && observed.render >= latest.render)) finish();
+      };
+      const timer = setTimeout(finish, ms);
+      this.on('observations', onObs);
+    });
+  }
+
+  setObservations({ documentId, version, nodes, totalNodes, truncated, issues, totalIssues, contentHeight, scrollHeight }) {
     const entry = this.getEntry(documentId);
     // Frames report the render revision they show; a dependency can re-render a frame without a new model version.
     if (version !== entry.render) fail('STALE_PREVIEW', 'Ignoring observations from an older render of this frame.');
     if (!Array.isArray(nodes) || nodes.length > 300) fail('INVALID_OBSERVATIONS', 'Expected at most 300 observed nodes.');
-    const clean = nodes.map(node => {
+    const sanitizeNode = node => {
       if (!node || !entry.document.nodes[node.id] || !node.rect || ['x', 'y', 'width', 'height'].some(key => !Number.isFinite(node.rect[key]) || Math.abs(node.rect[key]) > 1e7) || node.rect.width < 0 || node.rect.height < 0) fail('INVALID_OBSERVATIONS', 'Invalid observed node geometry.');
       return { id: node.id, rect: { x: node.rect.x, y: node.rect.y, width: node.rect.width, height: node.rect.height }, overflowX: !!node.overflowX, overflowY: !!node.overflowY };
-    });
+    };
+    const clean = nodes.map(sanitizeNode);
+    const width = entry.document.artboard.width;
+    const cleanIssues = Array.isArray(issues)
+      ? issues.slice(0, 100).map(node => ({ ...sanitizeNode(node), exceedsViewport: !!node.exceedsViewport }))
+      : clean
+        .map(node => ({ ...node, exceedsViewport: node.rect.x + node.rect.width > width + 1 }))
+        .filter(node => node.overflowX || node.overflowY || node.exceedsViewport)
+        .slice(0, 100);
+    const total = Number.isInteger(totalNodes) && totalNodes >= clean.length ? totalNodes : clean.length;
+    const isTruncated = typeof truncated === 'boolean' ? truncated : total > clean.length;
+    const issueCount = Number.isInteger(totalIssues) && totalIssues >= cleanIssues.length ? totalIssues : cleanIssues.length;
     const page = {};
     for (const [key, value] of Object.entries({ contentHeight, scrollHeight })) if (Number.isFinite(value) && value >= 0 && value < 1e7) page[key] = Math.round(value);
-    this.observations.set(documentId, { documentId, version: entry.document.version, render: entry.render, viewport: { width: entry.document.artboard.width, height: entry.document.artboard.height }, ...page, nodes: clean, receivedAt: new Date().toISOString() });
+    const observed = { documentId, version: entry.document.version, render: entry.render, viewport: { width, height: entry.document.artboard.height }, ...page, totalNodes: total, truncated: isTruncated, issues: cleanIssues, totalIssues: issueCount, nodes: clean, receivedAt: new Date().toISOString() };
+    this.observations.set(documentId, observed);
+    this.emit('observations', observed);
     return { ok: true };
   }
 

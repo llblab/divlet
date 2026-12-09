@@ -140,6 +140,37 @@ export function declaredFontFamilies(project: any): string[] {
   return [...families];
 }
 
+/** Filter a preview observation without dropping viewport metrics, truncation flags or full-frame issues. */
+export function shapePreview(result: any, { ids, depth, issuesOnly, document }: { ids?: string[]; depth?: number; issuesOnly?: boolean; document?: any } = {}): any {
+  const observation = result?.observation;
+  if (!observation || typeof observation !== 'object') return result;
+  if (issuesOnly) {
+    const { nodes: _nodes, ...summary } = observation;
+    return { ...result, observation: summary };
+  }
+  let nodes = Array.isArray(observation.nodes) ? observation.nodes : [];
+  if (Array.isArray(ids) && ids.length) {
+    const wanted = new Set(ids);
+    nodes = nodes.filter((node: any) => wanted.has(node.id));
+  }
+  if (typeof depth === 'number' && Number.isInteger(depth) && depth >= 0 && document?.nodes && document?.rootId) {
+    const allowed = new Set<string>();
+    const walk = (id: string, level: number) => {
+      if (allowed.has(id)) return;
+      allowed.add(id);
+      if (level >= depth) return;
+      const node = document.nodes[id];
+      if (node?.type === 'element' && Array.isArray(node.children)) {
+        for (const child of node.children) walk(child, level + 1);
+      }
+    };
+    walk(document.rootId, 0);
+    nodes = nodes.filter((node: any) => allowed.has(node.id));
+  }
+  if (nodes === observation.nodes) return result;
+  return { ...result, observation: { ...observation, nodes } };
+}
+
 /** Trim noisy leaf IDs on large structural inserts while keeping inserted roots (`ids`) and exact counts. */
 export function compactEditResult(result: any): any {
   if (!result || !Array.isArray(result.changedNodeIds) || result.changedNodeIds.length <= MAX_AGENT_CHANGED_IDS) return result;
@@ -219,8 +250,8 @@ export function outlineOf(model: any, bytes: number): Record<string, unknown> {
 /* ---- the tools ------------------------------------------------------------------------------------ */
 
 const VIEWS = ['project', 'frame', 'nodes', 'components', 'selection', 'preview', 'diagnostics', 'site', 'history'];
-const FRAME_ACTIONS = ['create', 'duplicate', 'delete'];
-const EDIT_OPS = ['insert', 'move', 'duplicate', 'remove', 'text', 'wrap', 'unwrap', 'detach', 'rename'];
+const FRAME_ACTIONS = ['create', 'duplicate', 'delete', 'fitHeight'];
+const EDIT_OPS = ['insert', 'replace', 'move', 'duplicate', 'remove', 'text', 'wrap', 'unwrap', 'detach', 'rename'];
 
 /* ---- the contract's own types ---------------------------------------------------------------------- */
 
@@ -294,13 +325,24 @@ export const TOOLS: Tool[] = [
       query: optional(S.string({ description: 'Case-insensitive node id, tag, text, class or metadata search.' })),
       depth: optional(S.integer({ minimum: 0, maximum: 8 })),
       limit: optional(S.integer({ minimum: 1, maximum: 100 })),
+      issuesOnly: optional(S.boolean({ description: 'For view:preview: return viewport/content metrics and full-frame overflow issues without the nodes array.' })),
+      wait: optional(S.boolean({ description: 'For view:preview: wait briefly (up to 2s) for a live board to report the current frame version before returning.' })),
       full: optional(S.boolean({ description: 'For view:frame: return the whole model even when the frame is large (otherwise a large frame comes back as an outline).' })),
     },
-    run({ runtime }: ToolContext, params: any) {
-      const { projectId, frameId, view, full, ...query } = params;
+    async run({ runtime }: ToolContext, params: any) {
+      const { projectId, frameId, view, full, issuesOnly, wait, ...query } = params;
+      if (view === 'preview' && wait && typeof runtime.waitForObservation === 'function') {
+        await runtime.waitForObservation(frameId);
+      }
       const result = runtime.read({ ...query, view: view === 'frame' ? 'document' : view, documentId: frameId });
       if (!view || view === 'project') return compactProject(result);
       if (view === 'components') return compactComponents(result);
+      if (view === 'preview') {
+        const doc = (typeof query.depth === 'number' && result?.documentId && typeof runtime.getEntry === 'function')
+          ? runtime.getEntry(result.documentId)?.document
+          : undefined;
+        return shapePreview(result, { ids: query.ids, depth: query.depth, issuesOnly, document: doc });
+      }
       if (view === 'frame' && !full) {
         const bytes = JSON.stringify(result).length;
         if (bytes > LARGE_FRAME_BYTES) return outlineOf(result, bytes);
@@ -344,7 +386,7 @@ export const TOOLS: Tool[] = [
     aliases: ['edit_divlet'],
     title: 'Edit divlet',
     kind: 'runtime',
-    description: 'Apply one operation to a frame by stable node IDs: insert (a preset, spec, html fragment or component instance), move, duplicate, remove, text, wrap, unwrap, detach (turn an instance into ordinary elements) or rename. Pass expectedVersion from the frame you read and a short label. Insert accepts spec (a node spec: tag, className, text, attrs, style, children, or ref for an instance), or html (a foreign fragment; classes, inline styles and safe attributes are kept; scripts and handlers are dropped; native asset references require spec instead); place with parentId plus index, after or before.',
+    description: 'Apply one operation to a frame by stable node IDs: insert (a preset, spec, html fragment or component instance), replace (swap one node and its subtree with revised spec or html in place), move, duplicate, remove, text, wrap, unwrap, detach (turn an instance into ordinary elements) or rename. Pass expectedVersion from the frame you read and a short label. Insert/replace accept spec (a node spec: tag, className, text, attrs, style, children, or ref for an instance), or html (a foreign fragment; classes, inline styles and safe attributes are kept; data-node-id sets the internal node ID without polluting DOM id; scripts and handlers are dropped; native asset references require spec instead); place insert with parentId plus index, after or before.',
     snippet: 'Insert elements, HTML or component instances; move, duplicate, wrap, unwrap, retext, detach, rename or remove nodes by ID.',
     parameters: {
       projectId: optional(S.string()),
@@ -362,7 +404,7 @@ export const TOOLS: Tool[] = [
         spec: optional(S.union([S.string(), S.object(), S.array(S.union([S.string(), S.object()]), { maxItems: 100 })], { description: 'Node spec(s) to insert: { preset|tag, className, text, attrs, style, children, ref (an instance of a component) }, or a preset/tag name.' })),
         content: optional(S.string()),
         to: optional(S.string({ description: 'For rename: the new node ID (a letter first, then letters, digits, - _ . : ).' })),
-        html: optional(S.string({ maxLength: 524288, description: 'For insert: a foreign HTML fragment instead of spec (classes, inline styles and safe attributes are kept; scripts and handlers are dropped). Use a native spec, not HTML, to reference declared project assets.' })),
+        html: optional(S.string({ maxLength: 524288, description: 'For insert or replace: an HTML fragment instead of spec (classes, inline styles and safe attributes are kept; data-node-id sets an internal node ID and is stripped from DOM output; scripts and handlers are dropped). Use a native spec, not HTML, to reference declared project assets.' })),
       }),
     },
     async run({ runtime }: ToolContext, params: any) {
@@ -375,7 +417,7 @@ export const TOOLS: Tool[] = [
     aliases: ['frame_divlet'],
     title: 'Frames of divlet',
     kind: 'runtime',
-    description: 'Create, duplicate or delete a frame (an artboard on the board: one page or screen at a viewport width). create: a blank frame (name, width, height; placed beside the others unless x/y are given) — fill it with divlet_edit. duplicate: a copy of frameId (optionally renamed or resized, e.g. width 390 for a phone); component reference targets remain shared. delete: remove frameId (refused while other frames use its components).',
+    description: 'Create, duplicate, delete or fit the height of a frame (an artboard on the board: one page or screen at a viewport width). create: a blank frame (name, width, height, optional rootClassName; placed beside the others unless x/y are given) — fill it with divlet_edit. duplicate: a copy of frameId (optionally renamed or resized, e.g. width 390 for a phone); component reference targets remain shared. delete: remove frameId (refused while other frames use its components). fitHeight: resize frameId to the measured contentHeight of its current fresh preview observation (refuses if no fresh observation is available).',
     snippet: 'Create, duplicate or delete frames (artboards).',
     parameters: {
       projectId: optional(S.string()),
@@ -395,6 +437,18 @@ export const TOOLS: Tool[] = [
       if (action === 'delete') {
         if (!frameId) throw Object.assign(new Error('divlet_frame_manage delete needs frameId.'), { code: 'INVALID_ARGUMENT' });
         return runtime.removeDocument({ documentId: frameId, expectedVersion, actor: 'agent', label });
+      }
+      if (action === 'fitHeight') {
+        if (!frameId) throw Object.assign(new Error('divlet_frame_manage fitHeight needs frameId.'), { code: 'INVALID_ARGUMENT' });
+        if (!expectedVersion) throw Object.assign(new Error('divlet_frame_manage fitHeight needs expectedVersion.'), { code: 'INVALID_ARGUMENT' });
+        if (typeof runtime.waitForObservation === 'function') await runtime.waitForObservation(frameId, 1500);
+        const preview = runtime.read({ view: 'preview', documentId: frameId });
+        const obs = preview?.observation;
+        if (!obs || obs.version !== preview.version || !Number.isFinite(obs.contentHeight) || obs.contentHeight < 1) {
+          throw Object.assign(new Error(`No fresh preview observation with contentHeight is available for frame ${frameId}. Show the frame on the board first.`), { code: 'STALE_PREVIEW' });
+        }
+        const fitted = Math.min(16384, Math.max(1, Math.round(obs.contentHeight)));
+        return runtime.patch({ documentId: frameId, expectedVersion, patch: { artboard: { height: fitted } }, actor: 'agent', label: label ?? 'fit height to content' });
       }
       if (action === 'duplicate' && !frameId) throw Object.assign(new Error('divlet_frame_manage duplicate needs frameId.'), { code: 'INVALID_ARGUMENT' });
       const result = await runtime.createArtboard({ name, width, height, x, y, rootClassName, from: action === 'duplicate' ? frameId : undefined, expectedVersion, actor: 'agent', label });

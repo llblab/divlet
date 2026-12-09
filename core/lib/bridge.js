@@ -59,11 +59,26 @@ export function previewBridge(documentId, initialVersion, bridgeToken, readOnly 
     clearTimeout(timer);
     timer = setTimeout(() => {
       paintBoxes();
-      const nodes = [...document.querySelectorAll(OWN)].slice(0, 300).map(element => {
+      const all = [...document.querySelectorAll(OWN)];
+      const totalNodes = all.length;
+      const truncated = totalNodes > 300;
+      const nodes = [];
+      const issues = [];
+      let totalIssues = 0;
+      for (let i = 0; i < totalNodes; i++) {
+        const element = all[i];
         const rect = element.getBoundingClientRect();
-        return { id: element.dataset.divletId, rect: { x: rect.x, y: rect.y, width: rect.width, height: rect.height }, overflowX: element.scrollWidth > element.clientWidth + 1, overflowY: element.scrollHeight > element.clientHeight + 1 };
-      });
-      send({ type: 'divlet:observations', nodes, contentHeight: contentHeight(), scrollHeight: document.documentElement.scrollHeight, rootHeight: document.fonts?.status === 'loading' ? undefined : root()?.getBoundingClientRect().height, viewportWidth: innerWidth, viewportHeight: innerHeight });
+        const overflowX = element.scrollWidth > element.clientWidth + 1;
+        const overflowY = element.scrollHeight > element.clientHeight + 1;
+        const exceedsViewport = rect.x + rect.width > innerWidth + 1;
+        const item = { id: element.dataset.divletId, rect: { x: rect.x, y: rect.y, width: rect.width, height: rect.height }, overflowX, overflowY };
+        if (i < 300) nodes.push(item);
+        if (overflowX || overflowY || exceedsViewport) {
+          totalIssues++;
+          if (issues.length < 100) issues.push({ ...item, exceedsViewport });
+        }
+      }
+      send({ type: 'divlet:observations', nodes, totalNodes, truncated, issues, totalIssues, contentHeight: contentHeight(), scrollHeight: document.documentElement.scrollHeight, rootHeight: document.fonts?.status === 'loading' ? undefined : root()?.getBoundingClientRect().height, viewportWidth: innerWidth, viewportHeight: innerHeight });
     }, 80);
   }
 

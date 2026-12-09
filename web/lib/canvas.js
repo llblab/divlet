@@ -1034,6 +1034,10 @@ function handlePreviewMessage(entry, data) {
     if (data.version < entry.renderedVersion) return;
     // `version` here is the render revision the frame shows; the server checks it against the frame's render.
     const report = { documentId: data.documentId, version: data.version, render: data.version, nodes: validNodes(data.nodes) };
+    if (Number.isInteger(data.totalNodes) && data.totalNodes >= report.nodes.length) report.totalNodes = data.totalNodes;
+    if (typeof data.truncated === 'boolean') report.truncated = data.truncated;
+    if (Array.isArray(data.issues)) report.issues = validNodes(data.issues).slice(0, 100).map((node, i) => ({ ...node, exceedsViewport: !!data.issues[i]?.exceedsViewport }));
+    if (Number.isInteger(data.totalIssues) && data.totalIssues >= (report.issues?.length ?? 0)) report.totalIssues = data.totalIssues;
     for (const key of ['contentHeight', 'scrollHeight']) if (Number.isFinite(data[key]) && data[key] >= 0 && data[key] < 1e7) report[key] = Math.round(data[key]);
     store.observations.set(data.documentId, report);
     queueObservation(entry, report);

@@ -645,17 +645,28 @@ export class BrowserRuntime {
     return this.info();
   }
 
-  setObservations({ documentId, version, nodes, contentHeight, scrollHeight }: any) {
+  setObservations({ documentId, version, nodes, totalNodes, truncated, issues, totalIssues, contentHeight, scrollHeight }: any) {
     const entry = this.getEntry(documentId);
     if (version !== entry.render) fail('STALE_PREVIEW', 'Ignoring observations from an older render of this frame.');
     if (!Array.isArray(nodes) || nodes.length > 300) fail('INVALID_OBSERVATIONS', 'Expected at most 300 observed nodes.');
-    const clean = nodes.map((node: any) => {
+    const sanitizeNode = (node: any) => {
       if (!node || !entry.document.nodes[node.id] || !node.rect || ['x', 'y', 'width', 'height'].some(key => !Number.isFinite(node.rect[key]) || Math.abs(node.rect[key]) > 1e7) || node.rect.width < 0 || node.rect.height < 0) fail('INVALID_OBSERVATIONS', 'Invalid observed node geometry.');
       return { id: node.id, rect: { x: node.rect.x, y: node.rect.y, width: node.rect.width, height: node.rect.height }, overflowX: !!node.overflowX, overflowY: !!node.overflowY };
-    });
+    };
+    const clean = nodes.map(sanitizeNode);
+    const width = entry.document.artboard.width;
+    const cleanIssues = Array.isArray(issues)
+      ? issues.slice(0, 100).map((node: any) => ({ ...sanitizeNode(node), exceedsViewport: !!node.exceedsViewport }))
+      : clean
+        .map(node => ({ ...node, exceedsViewport: node.rect.x + node.rect.width > width + 1 }))
+        .filter(node => node.overflowX || node.overflowY || node.exceedsViewport)
+        .slice(0, 100);
+    const total = Number.isInteger(totalNodes) && totalNodes >= clean.length ? totalNodes : clean.length;
+    const isTruncated = typeof truncated === 'boolean' ? truncated : total > clean.length;
+    const issueCount = Number.isInteger(totalIssues) && totalIssues >= cleanIssues.length ? totalIssues : cleanIssues.length;
     const page: Record<string, number> = {};
     for (const [key, value] of Object.entries({ contentHeight, scrollHeight })) if (Number.isFinite(value) && (value as number) >= 0 && (value as number) < 1e7) page[key] = Math.round(value as number);
-    this.observations.set(documentId, { documentId, version: entry.document.version, render: entry.render, viewport: { width: entry.document.artboard.width, height: entry.document.artboard.height }, ...page, nodes: clean, receivedAt: new Date().toISOString() });
+    this.observations.set(documentId, { documentId, version: entry.document.version, render: entry.render, viewport: { width, height: entry.document.artboard.height }, ...page, totalNodes: total, truncated: isTruncated, issues: cleanIssues, totalIssues: issueCount, nodes: clean, receivedAt: new Date().toISOString() });
     return { ok: true };
   }
 

@@ -205,12 +205,18 @@ export function htmlToSpecs(html: unknown, { limit = 1000 }: { limit?: number } 
     const tag = supported ? node.tagName : INLINE_FALLBACK.has(node.tagName) ? 'span' : 'div';
     const spec: NodeSpec = { tag };
     const attrs: Record<string, string> = {};
+    const explicitNodeId = (node.attrs ?? []).find((item: { prefix?: string; name: string; value: string }) => !item.prefix && item.name === 'data-node-id')?.value;
     for (const item of node.attrs ?? []) {
       const name = item.prefix ? `${item.prefix}:${item.name}` : item.name;
+      if (name === 'data-node-id') {
+        if (ID.test(item.value)) spec.id = item.value;
+        continue;
+      }
       if (/^on/i.test(name) || /^data-divlet-/i.test(name) || /^(srcdoc|is)$/i.test(name) || !/^[A-Za-z_:][A-Za-z0-9_.:-]*$/.test(name)) continue;
       if (name === 'class') { if (item.value.trim()) spec.className = item.value.trim().replace(/\s+/g, ' '); continue; }
       if (name === 'style') { try { const style = parseInlineStyle(item.value); if (Object.keys(style).length) spec.style = style; } catch {} continue; }
       if (name === 'id') {
+        if (explicitNodeId && ID.test(explicitNodeId)) { attrs.id = item.value; continue; }
         if (ID.test(item.value)) spec.id = item.value;
         if (svg) attrs.id = item.value;
         continue;

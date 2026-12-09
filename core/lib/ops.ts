@@ -43,6 +43,11 @@ export function applyOperationPatch(doc: DocumentModel, patch: Pick<OpsPatch, 'n
       nodes[id] = element;
       continue;
     }
+    if ('id' in change && 'type' in change) {
+      // Whole-node replacement snapshots (e.g. replace reusing an ID) replace the old node cleanly without leaking prior fields.
+      nodes[id] = change;
+      continue;
+    }
     const node = merge(before, change);
     if (before.type === 'ref' && change.descendants && typeof change.descendants === 'object') {
       // Rename moves existing overrides to new addresses; a copied null still masks the definition.
@@ -61,6 +66,7 @@ export type Operation =
   | { type: 'duplicate'; id?: NodeId; ids?: NodeId[] }
   | { type: 'move'; id: NodeId; parentId?: NodeId; index?: number; after?: NodeId; before?: NodeId }
   | { type: 'insert'; parentId?: NodeId; index?: number; after?: NodeId; before?: NodeId; spec?: unknown; html?: string }
+  | { type: 'replace'; id: NodeId; spec?: unknown; html?: string }
   | { type: 'text'; id: NodeId; content: string }
   | { type: 'wrap'; id?: NodeId; ids?: NodeId[]; spec?: unknown }
   | { type: 'unwrap'; id: NodeId }
@@ -300,6 +306,29 @@ export function insertNode(doc: DocumentModel, parentId: NodeId, index: number |
   return { nodes, ids };
 }
 
+/** Atomically replace one non-root node and its subtree with new node(s) in the same parent slot. */
+export function replaceNode(doc: DocumentModel, id: NodeId, spec: unknown): OpsPatch {
+  need(doc, id);
+  if (id === doc.rootId) fail('The root node cannot be replaced; patch root or replace its children instead.');
+  const parent = parentOf(doc, id);
+  if (!parent) fail(`#${id} has no parent.`);
+  const specs = Array.isArray(spec) ? spec : [spec];
+  if (!specs.length) fail('Nothing to replace with.');
+  const removed = subtree(doc, id);
+  const taken = new Set(Object.keys(doc.nodes));
+  for (const drop of removed) taken.delete(drop);
+  const nodes: Record<NodeId, any> = {};
+  for (const drop of removed) nodes[drop] = null;
+  const budget = { left: MAX_INSERT_NODES };
+  const ids = specs.map(item => buildSpec(item, taken, nodes, budget));
+  const children = [...parent.children];
+  const slot = children.indexOf(id);
+  children.splice(slot, 1, ...ids);
+  nodes[parent.id] = { children };
+  const reused = new Set(Object.keys(nodes).filter(key => nodes[key] !== null));
+  return { nodes, ids, removed: removed.filter(drop => !reused.has(drop)) };
+}
+
 /** Set the text of an element with a single text child, or of a text node. */
 export function setText(doc: DocumentModel, id: NodeId, content: unknown): OpsPatch {
   const node = need(doc, id);
@@ -464,11 +493,12 @@ export function applyOperation(doc: DocumentModel, op: Operation, { frame = null
       const { parentId, index } = position(doc, op);
       return { patch: insertNode(doc, parentId, index, op.html !== undefined ? htmlToSpecs(op.html) : op.spec) };
     }
+    case 'replace': return { patch: replaceNode(doc, op.id, op.html !== undefined ? htmlToSpecs(op.html) : op.spec) };
     case 'text': return { patch: setText(doc, op.id, op.content) };
     case 'wrap': return { patch: wrapNodes(doc, op.ids ?? [op.id as NodeId], op.spec) };
     case 'unwrap': return { patch: unwrapNode(doc, op.id) };
     case 'rename': return { patch: renameNode(doc, op.id, op.to, usedBy) };
-    default: return fail(`Unknown operation: ${(op as { type?: string })?.type}. Use insert, move, duplicate, remove, text, wrap, unwrap, rename or detach.`);
+    default: return fail(`Unknown operation: ${(op as { type?: string })?.type}. Use insert, replace, move, duplicate, remove, text, wrap, unwrap, rename or detach.`);
   }
 }
 
@@ -476,7 +506,7 @@ export function applyOperation(doc: DocumentModel, op: Operation, { frame = null
 export function operationPatch(doc: DocumentModel, op: Operation, context?: { frame?: FrameLookup | null; usedBy?: string[] }): { patch: Omit<OpsPatch, 'removed' | 'ids' | 'map'>; storedSnapshots: boolean; removed?: NodeId[]; ids?: NodeId[]; map?: Record<string, string> } {
   const { patch } = applyOperation(doc, op, context);
   const { removed, ids, map, ...rest } = patch;
-  const storedSnapshots = op.type === 'duplicate' || op.type === 'rename' || op.type === 'detach';
+  const storedSnapshots = op.type === 'duplicate' || op.type === 'rename' || op.type === 'detach' || op.type === 'replace';
   return { patch: rest, removed, ids, map, storedSnapshots };
 }
 
