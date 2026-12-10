@@ -110,7 +110,7 @@ const composer = el('div', 'agent-composer');
 composer.append(status, scope, input, foot, settingsError);
 panel.append(chat.list, suggest, composer);
 
-const grow = () => { input.style.height = 'auto'; input.style.height = `${Math.min(input.scrollHeight + 2, 220)}px`; };
+const grow = () => { input.style.height = 'auto'; input.style.height = `${Math.min(input.scrollHeight + 2, 220)}px`; chat.follow(); };
 
 function context() {
   if (!store.selected.size) return null;

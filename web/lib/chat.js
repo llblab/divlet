@@ -193,6 +193,14 @@ export function render() {
 
 // Repaint connection transitions, not every activity update: keep command selection and older-message focus intact.
 on('state', () => { if (renderedConnection !== connectionKey()) render(); });
+// Keep a bottom-following reader pinned even when a composer height change reverses within one frame before ResizeObserver fires.
+export const follow = () => {
+  if (!sidebar.isOpen('agent') || !list.clientHeight) return;
+  if (pinnedSeq === null) scrollToLatest();
+  readWidth = list.clientWidth;
+  readHeight = list.clientHeight;
+};
+on('agent', follow);
 
 /** Scroll to one message once the pane shows it. */
 export function focus(seq) { focusSeq = seq; render(); }

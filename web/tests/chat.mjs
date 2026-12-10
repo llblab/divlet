@@ -119,9 +119,17 @@ try {
       await input.fill('A multiline draft\nSecond line\nThird line\nFourth line');
       await page.waitForFunction(height => document.querySelector('.chat-list').clientHeight < height, height); await bottom();
       await input.fill(''); await bottom();
-      runtime.setAgent({ busy: true, activity: 'Working on a longer activity description that wraps inside the narrow sidebar' });
-      await page.locator('.agent-status:not([hidden])').waitFor(); await bottom();
-      runtime.setAgent({ busy: false }); await page.locator('.agent-status').waitFor({ state: 'hidden' }); await bottom();
+      for (let cycle = 0; cycle < 3; cycle++) {
+        runtime.setAgent({ busy: true, activity: 'Working on a longer activity description that wraps inside the narrow sidebar' });
+        await page.locator('.agent-status:not([hidden])').waitFor(); await bottom();
+        runtime.setAgent({ busy: false }); await page.locator('.agent-status').waitFor({ state: 'hidden' }); await bottom();
+      }
+      await scroll(middle);
+      runtime.setAgent({ busy: true, activity: 'Busy while reading older history' });
+      await page.locator('.agent-status:not([hidden])').waitFor();
+      runtime.setAgent({ busy: false }); await page.locator('.agent-status').waitFor({ state: 'hidden' });
+      assert.ok(Math.abs(await list.evaluate(n => n.scrollTop) - middle) <= 1, 'rapid busy transitions do not pull an older reading position to the bottom');
+      await scroll('bottom'); await bottom();
 
       const foldedDensity = await page.evaluate(async () => {
         const sidebar = await import('./lib/sidebar.js'); sidebar.close(); return sidebar.widthSize();
