@@ -131,6 +131,26 @@ try {
       }));
       assert.deepEqual(tabIssues, [], `whole tab labels at ${width}px/${size}% ${name}`);
       if (name === 'agent') {
+        const activity = await page.evaluate(() => {
+          const composer = document.querySelector('#agent .agent-composer'), card = composer.querySelector(':scope > .agent-status');
+          const spinner = card.querySelector('.spinner'), time = card.querySelector('time'), text = card.querySelector('.agent-status-text');
+          const stop = composer.querySelector('#ask-send'), input = composer.querySelector('.ask-input'), panel = document.querySelector('#sidebar').getBoundingClientRect();
+          const a = spinner.getBoundingClientRect(), t = text.getBoundingClientRect(), clock = time.getBoundingClientRect(), s = stop.getBoundingClientRect();
+          const center = box => (box.top + box.bottom) / 2;
+          return {
+            busySurface: composer.classList.contains('is-busy') && composer.querySelector('.ask-scope').hidden && card.querySelector('.ask-stop').hidden,
+            aligned: Math.abs(center(a) - center(t)) < 2 && Math.abs(center(a) - center(clock)) < 2,
+            ordered: a.right <= t.left + 1 && t.right <= clock.left + 1,
+            headerAboveInput: card.getBoundingClientRect().bottom <= input.getBoundingClientRect().top + 1,
+            noPrefix: !text.textContent.startsWith('Agent ·'),
+            ellipsis: getComputedStyle(text).textOverflow === 'ellipsis' && getComputedStyle(text).whiteSpace === 'nowrap',
+            reachable: stop.classList.contains('is-stop') && s.top >= panel.top && s.bottom <= panel.bottom && s.right <= panel.right + 1,
+            clock: /^\d+:\d{2}$/.test(time.textContent) && time.scrollWidth <= time.clientWidth + 1,
+          };
+        });
+        assert.deepEqual(activity, { busySurface: true, aligned: true, ordered: true, headerAboveInput: true, noPrefix: true, ellipsis: true, reachable: true, clock: true }, `busy composer header and Stop at ${width}px/${size}%`);
+        runtime.setAgent({ busy: false });
+        await page.waitForFunction(() => !document.querySelector('.ask-scope').hidden);
         for (const mode of ['board', 'node']) {
           const contextGap = await page.evaluate(async mode => {
             const m = await import('./lib/store.js'); m.selectArtboards(mode === 'board' ? [] : ['welcome']); if (mode === 'node') m.selectNodes('welcome', ['nav']);
@@ -140,20 +160,9 @@ try {
           }, mode);
           assert.ok(contextGap.contained && contextGap.gap >= 4, `${mode} context stays above the input at ${width}px/${size}%: ${JSON.stringify(contextGap)}`);
         }
-        const activity = await page.evaluate(() => {
-          const card = document.querySelector('.agent-status'), spinner = card.querySelector('.spinner'), stop = card.querySelector('.ask-stop'), time = card.querySelector('time'), text = card.querySelector('.agent-status-text');
-          const a = spinner.getBoundingClientRect(), t = text.getBoundingClientRect(), clock = time.getBoundingClientRect(), s = stop.getBoundingClientRect(), panel = document.querySelector('#sidebar').getBoundingClientRect();
-          const center = box => (box.top + box.bottom) / 2;
-          return {
-            aligned: Math.abs(center(a) - center(t)) < 2 && Math.abs(center(a) - center(clock)) < 2 && Math.abs(center(clock) - center(s)) < 2,
-            ordered: a.right <= t.left + 1 && t.right <= clock.left + 1 && clock.right <= s.left + 1,
-            noPrefix: !text.textContent.startsWith('Agent ·'),
-            ellipsis: getComputedStyle(text).textOverflow === 'ellipsis' && getComputedStyle(text).whiteSpace === 'nowrap',
-            reachable: s.top >= panel.top && s.bottom <= panel.bottom,
-            clock: /^\d+:\d{2}$/.test(time.textContent) && time.scrollWidth <= time.clientWidth + 1,
-          };
-        });
-        assert.deepEqual(activity, { aligned: true, ordered: true, noPrefix: true, ellipsis: true, reachable: true, clock: true }, `activity row at ${width}px/${size}%`);
+        runtime.setAgent({ busy: true, activity: activityText });
+        runtime.setAgent({ since: new Date(Date.now() - 113000).toISOString() });
+        await page.locator('#agent .agent-composer > .agent-status:not([hidden])').waitFor();
         const panelWidth = await page.locator('#sidebar').evaluate(node => node.getBoundingClientRect().width);
         await page.locator('#open-agent').click();
         await page.locator('#agent-status-dock > .agent-status').waitFor();

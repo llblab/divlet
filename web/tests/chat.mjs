@@ -50,9 +50,9 @@ try {
           runtime.setAgent({ controls });
           await page.waitForFunction(shown => document.querySelector('.agent-session').hidden === !shown, !!controls);
           await sendCorner(controls ? 'model selectors, disabled' : 'key hints, disabled');
-          await input.fill('Draft'); await sendCorner('enabled');
-          runtime.setAgent({ busy: true }); await page.waitForFunction(() => document.querySelector('.ask-send').textContent === 'Queue'); await sendCorner('Queue');
-          runtime.setAgent({ busy: false }); await page.waitForFunction(() => document.querySelector('.ask-send').textContent === 'Send');
+          runtime.setAgent({ busy: true }); await page.waitForFunction(() => document.querySelector('.ask-send').textContent === 'Stop'); await sendCorner('Stop');
+          await input.fill('Draft'); await page.waitForFunction(() => document.querySelector('.ask-send').textContent === 'Queue'); await sendCorner('Queue');
+          runtime.setAgent({ busy: false }); await page.waitForFunction(() => document.querySelector('.ask-send').textContent === 'Send'); await sendCorner('enabled');
           await input.fill('');
         }
         runtime.setAgent({ connected: false, controls: null, busy: true, activity: 'working before reconnect' }); await input.waitFor({ state: 'visible' });

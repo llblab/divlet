@@ -159,13 +159,14 @@ try {
 
   runtime.setAgent({ busy: true, activity: 'editing “A space for ideas”' });
   await openAgent();
-  await page.locator('#agent .agent-status:not([hidden])').waitFor();
+  await page.locator('#agent .agent-composer > .agent-status:not([hidden])').waitFor();
   assert.match(await page.locator('#agent .agent-status-text').textContent(), /editing “A space for ideas”/);
-  // One busy place, above the box; the tab shows the work as an in-label colour wave (icon then letters), no overlay or spinner.
+  // One busy surface: the composer itself carries the status header and turns Send into Stop; the tab runs an in-label colour wave.
   const busyUi = await page.evaluate(() => {
     const plaque = document.querySelector('#agent .agent-status'), composer = document.querySelector('#agent .agent-composer'), tab = document.querySelector('#open-agent');
-    const spinner = plaque.querySelector('.spinner'), text = plaque.querySelector('.agent-status-text'), time = plaque.querySelector('time'), stop = plaque.querySelector('.ask-stop');
-    const a = spinner.getBoundingClientRect(), t = text.getBoundingClientRect(), b = time.getBoundingClientRect(), c = stop.getBoundingClientRect();
+    const spinner = plaque.querySelector('.spinner'), text = plaque.querySelector('.agent-status-text'), time = plaque.querySelector('time'), miniStop = plaque.querySelector('.ask-stop');
+    const send = composer.querySelector('#ask-send'), scope = composer.querySelector('.ask-scope'), input = composer.querySelector('.ask-input');
+    const a = spinner.getBoundingClientRect(), t = text.getBoundingClientRect(), b = time.getBoundingClientRect();
     const center = box => (box.top + box.bottom) / 2;
     const waveParts = [...tab.querySelectorAll('.tab-mark, .tab-ch')].map(node => {
       const style = getComputedStyle(node);
@@ -173,12 +174,14 @@ try {
     });
     return {
       row: {
-        aligned: Math.abs(center(a) - center(t)) < 2 && Math.abs(center(a) - center(b)) < 2 && Math.abs(center(b) - center(c)) < 2,
-        ordered: a.right <= t.left + 1 && t.right <= b.left + 1 && b.right <= c.left + 1,
+        aligned: Math.abs(center(a) - center(t)) < 2 && Math.abs(center(a) - center(b)) < 2,
+        ordered: a.right <= t.left + 1 && t.right <= b.left + 1,
         text: text.textContent,
         ellipsis: getComputedStyle(text).textOverflow === 'ellipsis' && getComputedStyle(text).whiteSpace === 'nowrap',
       },
-      gap: Math.round(composer.getBoundingClientRect().top - plaque.getBoundingClientRect().bottom),
+      inComposer: plaque.parentElement === composer && composer.classList.contains('is-busy') && scope.hidden && miniStop.hidden,
+      headerAboveInput: plaque.getBoundingClientRect().bottom <= input.getBoundingClientRect().top + 1,
+      stopAction: send.classList.contains('is-stop') && send.textContent === 'Stop' && send.getAttribute('aria-label') === 'Stop the agent',
       spinner: document.querySelectorAll('#agent-busy, #agent .agent-status .spinner').length,
       tabBackgroundImage: getComputedStyle(tab).backgroundImage,
       wavePeakActive: getComputedStyle(tab.querySelector('.tab-ch')).getPropertyValue('--tab-wave-peak').trim(),
@@ -189,9 +192,11 @@ try {
       label: document.querySelector('#open-agent .tool-label').textContent,
     };
   });
-  assert.deepEqual(busyUi.row, { aligned: true, ordered: true, text: 'editing “A space for ideas”', ellipsis: true }, 'the activity plaque is one row: spinner, activity text (no Agent · prefix, ellipsized), elapsed time and Stop');
-  assert.ok(busyUi.gap >= 0 && busyUi.gap <= 12, `the plaque sits right above the composer (${busyUi.gap}px)`);
-  assert.equal(busyUi.spinner, 1, 'the only spinner is the plaque\'s own');
+  assert.deepEqual(busyUi.row, { aligned: true, ordered: true, text: 'editing “A space for ideas”', ellipsis: true }, 'the busy composer header is one row: spinner, activity text (no Agent · prefix, ellipsized) and elapsed time');
+  assert.equal(busyUi.inComposer, true, 'busy state transforms the composer rather than adding a second row above it');
+  assert.equal(busyUi.headerAboveInput, true, 'the live status header replaces the context line above the prompt input');
+  assert.equal(busyUi.stopAction, true, 'Send transforms into Stop while the prompt box is empty');
+  assert.equal(busyUi.spinner, 1, 'the only spinner is the status header\'s own');
   assert.equal(busyUi.tabBackgroundImage, 'none', 'the tab has no background overlay sweep');
   assert.equal(busyUi.wavePeakActive, busyUi.mutedVar, 'an active (accent) tab inverts its wave peak to the muted colour');
   assert.equal(busyUi.waveParts.length, 6, 'icon plus each letter of Agent participates in the wave');
@@ -216,7 +221,13 @@ try {
   assert.ok(Math.abs(historyBefore.x - historyAfter.x) < 0.6 && Math.abs(historyBefore.y - historyAfter.y) < 0.6, 'History label never shifts on background updates');
   await page.waitForFunction(() => !document.querySelector('#open-history')?.classList.contains('tab-wave-once'));
   assert.equal(/Pi is|syncing/.test(busyUi.hint), false, `the hint no longer repeats the busy state (${busyUi.hint})`);
+  // Typing while busy turns Stop back into Queue; clearing the draft restores Stop.
+  await page.locator('#agent .ask-input').fill('Then soften the border');
   assert.equal(await page.locator('#ask-send').textContent(), 'Queue');
+  assert.equal(await page.locator('#ask-send').evaluate(node => node.classList.contains('is-stop')), false);
+  await page.locator('#agent .ask-input').fill('');
+  assert.equal(await page.locator('#ask-send').textContent(), 'Stop');
+  assert.equal(await page.locator('#ask-send').evaluate(node => node.classList.contains('is-stop')), true);
   const activityNode = await page.locator('.agent-status').elementHandle();
   await page.locator('#open-agent').click();
   assert.equal(await activityNode.evaluate(node => node.parentElement.id), 'agent-status-dock', 'folding moves the original plaque above the tabs');
@@ -224,11 +235,11 @@ try {
   assert.equal(await page.locator('.agent-status').count(), 1, 'there is still only one plaque');
   assert.equal(await page.locator('.ask-stop').count(), 1, 'Stop has no second copy');
   await page.locator('#open-layers').click();
-  assert.equal(await activityNode.evaluate(node => node.parentElement.id), 'agent', 'an open non-Agent pane does not get a floating duplicate');
+  assert.equal(await activityNode.evaluate(node => node.parentElement.classList.contains('agent-composer')), true, 'an open non-Agent pane does not get a floating duplicate');
   assert.equal(await page.getByRole('button', { name: 'Stop the agent', exact: true }).count(), 0);
   await page.locator('#open-layers').click();
   await openAgent();
-  assert.equal(await activityNode.evaluate(node => node.parentElement.id), 'agent', 'opening returns that same plaque to the composer');
+  assert.equal(await activityNode.evaluate(node => node.parentElement.classList.contains('agent-composer')), true, 'opening returns that same status row to the composer');
   await page.getByRole('button', { name: 'Stop the agent', exact: true }).focus();
   await page.keyboard.press('Enter');
   await waitUntil(() => stops === 1, 'stop from the Agent tab');
@@ -236,6 +247,7 @@ try {
   runtime.say({ text: 'Done — the hero is **warmer** now.\nAnything else?', seq: asks[0].seq });
   runtime.setAgent({ busy: false });
   await page.locator('#agent .agent-status').waitFor({ state: 'hidden' });
+  await page.waitForFunction(() => !document.querySelector('#agent .agent-composer').classList.contains('is-busy') && !document.querySelector('#agent .ask-scope').hidden && document.querySelector('#ask-send').textContent === 'Send');
   await page.locator('#agent .bubble.from-agent').first().waitFor();
   assert.match(await page.locator('#agent .bubble.from-agent .rich').first().textContent(), /Done — the hero is warmer now\./);
   await page.locator('#agent .bubble.from-user', { hasText: 'Make the hero warmer' }).waitFor();

@@ -1,4 +1,5 @@
-// The activity plaque keeps spinner, single-line ellipsized activity text, elapsed time and Stop on one row without duplicating its live node.
+// Open Agent transforms the composer into the live busy surface (spinner/status header + Stop, switching to Queue when typing);
+// folding moves that same status row into the tab footer with a single-row Stop without duplicating its live node.
 import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, rm } from 'node:fs/promises';
 import os from 'node:os';
@@ -13,7 +14,9 @@ const activity = 'Adding orange accents and replacing the hero mockup with a rea
 runtime.setAgent({ connected: true, busy: true, activity });
 runtime.setAgent({ since: new Date(Date.now() - 113000).toISOString() });
 let stops = 0, browser;
+const asks = [];
 runtime.on('stop', () => { stops++; });
+runtime.on('ask', request => { asks.push(request); });
 const checks = [], errors = [];
 try {
   browser = await chromium.launch({ headless: true, args: ['--no-sandbox', '--disable-dev-shm-usage'], ...(process.env.PI_DIVLET_CHROMIUM_EXECUTABLE ? { executablePath: process.env.PI_DIVLET_CHROMIUM_EXECUTABLE } : {}) });
@@ -27,19 +30,53 @@ try {
     await page.evaluate(async size => (await import('./lib/help.js')).setUiSize(size), size);
     if (!await page.locator('#agent').isVisible()) await page.locator('#open-agent').click();
     const plaque = await page.locator('.agent-status').elementHandle();
-    assert.equal(await plaque.evaluate(node => node.parentElement.id), 'agent');
-    const openRow = await plaque.evaluate(card => {
-      const spinner = card.querySelector('.spinner'), text = card.querySelector('.agent-status-text'), time = card.querySelector('time'), stop = card.querySelector('.ask-stop');
-      const a = spinner.getBoundingClientRect(), t = text.getBoundingClientRect(), b = time.getBoundingClientRect(), c = stop.getBoundingClientRect();
+    assert.equal(await plaque.evaluate(node => node.parentElement.classList.contains('agent-composer')), true, 'open Agent places the status row inside the composer');
+    const openComposer = await plaque.evaluate(card => {
+      const composer = card.parentElement;
+      const scope = composer.querySelector('.ask-scope');
+      const input = composer.querySelector('.ask-input');
+      const send = composer.querySelector('#ask-send');
+      const spinner = card.querySelector('.spinner'), text = card.querySelector('.agent-status-text'), time = card.querySelector('time'), miniStop = card.querySelector('.ask-stop');
+      const a = spinner.getBoundingClientRect(), t = text.getBoundingClientRect(), b = time.getBoundingClientRect();
       const center = box => (box.top + box.bottom) / 2;
       return {
-        aligned: Math.abs(center(a) - center(t)) < 2 && Math.abs(center(a) - center(b)) < 2 && Math.abs(center(b) - center(c)) < 2,
-        ordered: a.right <= t.left + 1 && t.right <= b.left + 1 && b.right <= c.left + 1,
+        busySurface: composer.classList.contains('is-busy'),
+        scopeHidden: scope.hidden,
+        miniStopHidden: miniStop.hidden,
+        headerAboveInput: card.getBoundingClientRect().bottom <= input.getBoundingClientRect().top + 1,
+        aligned: Math.abs(center(a) - center(t)) < 2 && Math.abs(center(a) - center(b)) < 2,
+        ordered: a.right <= t.left + 1 && t.right <= b.left + 1,
         noPrefix: !text.textContent.startsWith('Agent ·'),
         ellipsis: getComputedStyle(text).textOverflow === 'ellipsis' && getComputedStyle(text).whiteSpace === 'nowrap',
+        stopButton: send.classList.contains('is-stop') && send.textContent === 'Stop' && send.getAttribute('aria-label') === 'Stop the agent' && !send.disabled
+          && send.querySelectorAll('.icon').length === 1 && send.querySelector('.icon')?.dataset.icon === 'stop',
       };
     });
-    assert.deepEqual(openRow, { aligned: true, ordered: true, noPrefix: true, ellipsis: true }, `${width}px/${size}% open single-row plaque`);
+    assert.deepEqual(openComposer, { busySurface: true, scopeHidden: true, miniStopHidden: true, headerAboveInput: true, aligned: true, ordered: true, noPrefix: true, ellipsis: true, stopButton: true }, `${width}px/${size}% open busy composer`);
+    if (width === 1500 && size === 100) await page.locator('#agent .agent-composer').screenshot({ path: 'artifacts/agent-composer-busy-light.png' });
+    if (width === 1500 && size === 200) await page.locator('#agent .agent-composer').screenshot({ path: 'artifacts/agent-composer-busy-dark.png' });
+    // Typing while busy turns Stop into Queue while keeping the busy composer surface and status header.
+    await page.locator('#agent .ask-input').fill('Follow up next');
+    const draftState = await page.locator('#agent .agent-composer').evaluate(composer => {
+      const send = composer.querySelector('#ask-send');
+      return {
+        busySurface: composer.classList.contains('is-busy'),
+        statusVisible: !composer.querySelector('.agent-status').hidden,
+        queueButton: !send.classList.contains('is-stop') && send.textContent === 'Queue' && !send.hasAttribute('aria-label') && !send.disabled
+          && send.querySelectorAll('.icon').length === 1 && send.querySelector('.icon')?.dataset.icon === 'send',
+      };
+    });
+    assert.deepEqual(draftState, { busySurface: true, statusVisible: true, queueButton: true }, `${width}px/${size}% typing while busy switches Stop to Queue`);
+    if (width === 1500 && size === 100) await page.locator('#agent .agent-composer').screenshot({ path: 'artifacts/agent-composer-busy-draft-light.png' });
+    if (width === 1500 && size === 100) {
+      const beforeAsks = asks.length;
+      await page.locator('#ask-send').click();
+      await page.waitForFunction(() => document.querySelector('#agent .ask-input').value === '' && document.querySelector('#ask-send').classList.contains('is-stop'));
+      assert.equal(asks.length, beforeAsks + 1, 'clicking Queue submits the follow-up and restores Stop');
+    } else {
+      await page.locator('#agent .ask-input').fill('');
+      await page.waitForFunction(() => document.querySelector('#ask-send').classList.contains('is-stop'));
+    }
     await page.locator('#open-agent').click();
     await page.locator('#agent-status-dock > .agent-status').waitFor();
     // Closing the phone sheet reveals a wrapped dock; take the baseline only after its ResizeObserver publishes that height.
@@ -80,7 +117,7 @@ try {
     runtime.setAgent({ activity });
     await page.waitForFunction(() => document.querySelector('.agent-status-text').textContent.includes('Adding orange accents'));
     await page.locator('#open-agent').click();
-    assert.equal(await plaque.evaluate(node => node.parentElement.id), 'agent', 'opening returns the same plaque');
+    assert.equal(await plaque.evaluate(node => node.parentElement.classList.contains('agent-composer')), true, 'opening returns the same status row to the composer');
     await page.locator('#open-agent').click();
     if (width === 1500 && size === 200) {
       const stopped = once(runtime, 'stop');
@@ -91,7 +128,7 @@ try {
       assert.equal(stops, 1);
       await singleRow('stopping');
     }
-    checks.push(`${width}px/${size}%: single-row spinner + ellipsized activity + time + Stop, stable tabs and one movable plaque`);
+    checks.push(`${width}px/${size}%: busy composer (status header + Stop/Queue) and folded single-row plaque with stable tabs`);
     await context.close();
   }
   assert.deepEqual(errors, []);

@@ -37,8 +37,16 @@ const stopButton = button('stop', 'Stop the agent', () => stop(), 'mini ask-stop
 const send = el('button', 'cta ask-send');
 send.type = 'button';
 send.id = 'ask-send';
-send.append(el('span', '', 'Send'), icon('send'));
-send.addEventListener('click', () => submit());
+const sendLabel = el('span', '', 'Send');
+const sendIcon = icon('send');
+const stopIcon = icon('stop');
+send.append(sendLabel, sendIcon);
+const hasDraft = () => !!input.value.trim();
+const isStopAction = () => !!agent().busy && native && (!hasDraft() || !available());
+send.addEventListener('click', () => {
+  if (isStopAction()) stop();
+  else submit();
+});
 const status = el('div', 'agent-status');
 status.setAttribute('role', 'status');
 status.hidden = true;
@@ -98,9 +106,9 @@ scope.id = 'ask-context';
 input.setAttribute('aria-describedby', scope.id);
 const suggest = el('div', 'ask-suggest');
 const composer = el('div', 'agent-composer');
-// Order is the reading order: what the request is about, the box, then send — with the session selectors in its footer.
-composer.append(scope, input, foot, settingsError);
-panel.append(chat.list, suggest, status, composer);
+// Order is the reading order: header (context when idle, live status when busy), the box, then the footer action.
+composer.append(status, scope, input, foot, settingsError);
+panel.append(chat.list, suggest, composer);
 
 const grow = () => { input.style.height = 'auto'; input.style.height = `${Math.min(input.scrollHeight + 2, 220)}px`; };
 
@@ -158,21 +166,36 @@ function paintStatus() {
   paintSuggest();
   paintSession();
   const state = agent();
+  const busy = !!state.busy;
+  const busyInComposer = busy && state.conversation !== false;
+  const stopMode = isStopAction();
   composer.hidden = state.conversation === false;
-  send.querySelector('span').textContent = state.busy ? 'Queue' : 'Send';
-  send.dataset.tip = state.busy ? `The agent is working — this runs right after · ${keys('Enter')}` : `Send to the agent · ${keys('Enter')}`;
-  send.disabled = sending || !available() || !input.value.trim();
+  composer.classList.toggle('is-busy', busyInComposer);
+  scope.hidden = busyInComposer;
+  send.classList.toggle('is-stop', stopMode);
+  sendLabel.textContent = stopMode ? 'Stop' : busy ? 'Queue' : 'Send';
+  const activeIcon = stopMode ? stopIcon : sendIcon;
+  if (send.lastElementChild !== activeIcon) send.replaceChildren(sendLabel, activeIcon);
+  if (stopMode) send.setAttribute('aria-label', 'Stop the agent');
+  else send.removeAttribute('aria-label');
+  send.dataset.tip = stopMode
+    ? (stopping ? 'Stopping the agent…' : 'Stop the agent')
+    : busy ? `The agent is working — this runs right after · ${keys('Enter')}`
+    : `Send to the agent · ${keys('Enter')}`;
+  send.disabled = stopMode ? stopping : (sending || !available() || !hasDraft());
   input.disabled = !available();
   // The sidebar can be dragged narrow, so the texts follow its own width (sidebar.js measures it).
   const tight = (document.documentElement.dataset.sidebar ?? 'wide') !== 'wide';
   input.placeholder = !native ? (tight ? 'Agents connect over MCP' : 'Agents work on this page through its MCP tools')
     : !available() ? (tight ? 'Open from Pi (/divlet)' : 'Open this board from Pi (/divlet) to talk to it')
+    : busy ? 'Queue a follow-up…'
     : tight ? 'Ask the agent…' : 'Ask the agent to change the layout…';
-  const keysHint = tight ? [`${keys('Enter')} send`] : [`${keys('Enter')} send`, `${keys('Shift+Enter')} new line`, '↑ previous'];
+  const actionVerb = busy ? 'queue' : 'send';
+  const keysHint = tight ? [`${keys('Enter')} ${actionVerb}`] : [`${keys('Enter')} ${actionVerb}`, `${keys('Shift+Enter')} new line`, '↑ previous'];
   // Each key with its meaning is one unit: a narrow composer wraps between units, never inside one.
   // Connection instructions live with the conversation, not as a second copy action in the composer footer.
   hint.replaceChildren(...(available() ? keysHint.map(text => el('span', 'hint-unit', text)) : []));
-  // The plaque above the box already says what the agent is doing; the hint keeps the keys so nothing moves or repeats it.
+  // The composer header already says what the agent is doing; the hint keeps the keys so nothing moves or repeats it.
   hint.classList.toggle('busy', false);
 }
 
@@ -212,9 +235,9 @@ export function toggle(open = !isOpen(), { text, fromFrame = false } = {}) {
 
 /** The pane was shown or folded, by this module or by its tab. */
 on('sidebar', ({ open, tab }) => {
-  placeStatus();
   const now = open && tab === 'agent';
   if (now) { paintStatus(); grow(); chat.render(); }
+  placeStatus();
   emit('ask-open', now);
 });
 
@@ -300,14 +323,23 @@ input.addEventListener('keydown', event => {
 });
 panel.addEventListener('keydown', event => { if (event.key === 'Escape') { event.stopPropagation(); toggle(false); } });
 
-/* ---- one activity plaque: above the composer, or above the tabs when the sidebar folds ---- */
+/* ---- one activity row: composer header when open, floating plaque above the tabs when the sidebar folds ---- */
 function placeStatus() {
-  const floating = !!agent().busy && !sidebar.isOpen();
-  const parent = floating ? $('#agent-status-dock') : panel;
-  if (status.parentElement === parent) return;
-  const focused = status.contains(document.activeElement) ? document.activeElement : null;
-  parent.insertBefore(status, floating ? null : composer);
-  if (focused instanceof HTMLElement && (floating || isOpen())) focused.focus({ preventScroll: true });
+  const state = agent();
+  const floating = !!state.busy && !sidebar.isOpen();
+  const inComposer = !floating && state.conversation !== false;
+  const parent = floating ? $('#agent-status-dock') : inComposer ? composer : panel;
+  const before = floating ? null : inComposer ? scope : composer;
+  // In the open composer, Send itself transforms into Stop; the plaque's own mini Stop is only for the folded dock.
+  stopButton.hidden = !floating || !native;
+  const focusedInStatus = status.contains(document.activeElement);
+  const focusedOnSendStop = document.activeElement === send && isStopAction();
+  if (status.parentElement !== parent || status.nextSibling !== before) {
+    parent.insertBefore(status, before);
+  }
+  if (floating && focusedOnSendStop && !stopButton.hidden) stopButton.focus({ preventScroll: true });
+  else if (inComposer && focusedInStatus && isOpen() && isStopAction()) send.focus({ preventScroll: true });
+  else if (focusedInStatus && (floating || isOpen()) && !stopButton.hidden) stopButton.focus({ preventScroll: true });
 }
 function elapsed() {
   const since = agent().since ? Date.parse(agent().since) : NaN;
@@ -319,9 +351,11 @@ function elapsed() {
 function paintChip() {
   const state = agent();
   if (!state.busy) stopping = false;
+  const busyInComposer = !!state.busy && state.conversation !== false;
+  composer.classList.toggle('is-busy', busyInComposer);
+  scope.hidden = busyInComposer;
   status.hidden = !state.busy;
-  // Only a host that relays the conversation can stop its agent; a browser host's agent is stopped by its own host.
-  stopButton.hidden = !state.busy || !native;
+  stopButton.disabled = stopping;
   placeStatus();
   status.classList.toggle('stopping', stopping);
   document.body.classList.toggle('agent-busy', !!state.busy);
